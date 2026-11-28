@@ -223,7 +223,7 @@ export const UserAdminView: React.FC = () => {
         </div>
       )}
 
-      {/* 👑 SEÇÃO OFICIAL: OS 6 LÍDERES BASE DO HANGOUT */}
+      {/* 👑 SEÇÃO OFICIAL: OS LÍDERES BASE DO HANGOUT */}
       <div className="rounded-3xl border border-purple-200 bg-gradient-to-br from-purple-50/50 via-white to-blue-50/40 p-5 sm:p-6 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-purple-100 pb-4">
           <div>
@@ -232,11 +232,11 @@ export const UserAdminView: React.FC = () => {
               <span>Líderes Base Oficiais (Nomes Liberados)</span>
             </h3>
             <p className="text-xs text-purple-700/80 mt-0.5">
-              Os 6 líderes com autoridade geral no Hangout. Notificações de aprovação são enviadas por e-mail.
+              Os 4 líderes com autoridade geral no Hangout. Notificações de aprovação são enviadas por e-mail.
             </p>
           </div>
           <span className="rounded-full bg-purple-600 px-3 py-1 text-xs font-black text-white self-start sm:self-auto shadow-xs">
-            6 Líderes Base
+            4 Líderes Base
           </span>
         </div>
 

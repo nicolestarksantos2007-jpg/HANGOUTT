@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useHangout } from '@/context/HangoutContext';
 import { useAuth } from '@/context/AuthContext';
 import { HangoutPageKey, UserRole } from '@/types/hangout';
@@ -16,7 +16,8 @@ import {
   Flame,
   ShieldCheck,
   LogOut,
-  Sparkles
+  Sparkles,
+  Share2
 } from 'lucide-react';
 
 interface NavItem {
@@ -101,6 +102,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     onClose();
   };
 
+  const [copiedVolLink, setCopiedVolLink] = useState(false);
+
   const roleBadgeText = 
     userRole === 'lider_base' 
       ? '👑 Líder Base' 
@@ -183,6 +186,31 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             );
           })}
         </nav>
+
+        {/* Acesso Rápido ao Link de Voluntários para Líderes */}
+        {(userRole === 'lider_base' || userRole === 'lider_time') && (
+          <div className="px-4 pb-2">
+            <button
+              onClick={() => {
+                if (typeof window !== 'undefined') {
+                  navigator.clipboard.writeText(`${window.location.origin}/voluntario`);
+                  setCopiedVolLink(true);
+                  setTimeout(() => setCopiedVolLink(false), 2500);
+                }
+              }}
+              className="flex w-full items-center justify-between rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 text-xs font-semibold text-blue-200 hover:bg-white/10 hover:text-white transition-all group"
+              title="Copiar link do portal de voluntários (/voluntario) para enviar no grupo"
+            >
+              <div className="flex items-center gap-2">
+                <Share2 className="h-4 w-4 text-blue-400 group-hover:scale-110 transition-transform" />
+                <span>Link Voluntários</span>
+              </div>
+              <span className="text-[10px] font-bold text-blue-400">
+                {copiedVolLink ? '✓ Copiado!' : 'Copiar'}
+              </span>
+            </button>
+          </div>
+        )}
 
         {/* Footer com Informações do Usuário Logado e Logout */}
         <div className="border-t border-white/10 p-4">
