@@ -297,8 +297,9 @@ function SharedServiceContent() {
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {OFFICIAL_MINISTRIES.map((min) => {
+              const isMinistracao = min.name === 'Ministração';
               const data = breakdown[min.name] || { count: 0, names: '' };
-              const hasServed = (data.count || 0) > 0;
+              const hasServed = isMinistracao ? Boolean(data.names || (data.count || 0) > 0) : (data.count || 0) > 0;
 
               return (
                 <div 
@@ -315,12 +316,17 @@ function SharedServiceContent() {
                       className="rounded-full px-2 py-0.5 text-[10px] font-black text-white"
                       style={{ backgroundColor: min.color }}
                     >
-                      {data.count || 0}
+                      {isMinistracao ? (data.names ? '1' : data.count || 0) : (data.count || 0)}
                     </span>
                   </div>
                   <span className="text-[10px] text-slate-400 block mt-0.5">{min.desc}</span>
 
-                  {data.names ? (
+                  {isMinistracao ? (
+                    <div className="mt-2 border-t border-slate-200/60 pt-1.5 text-[11px] text-purple-900 font-bold">
+                      <span className="text-[9px] uppercase font-bold text-slate-400 block">Ministro(a):</span>
+                      <p className="line-clamp-2 leading-snug">{data.names || 'Não informado'}</p>
+                    </div>
+                  ) : data.names ? (
                     <div className="mt-2 border-t border-slate-200/60 pt-1.5 text-[11px] text-slate-700 font-medium">
                       <span className="text-[9px] uppercase font-bold text-slate-400 block">Escalados:</span>
                       <p className="line-clamp-2 leading-snug">{data.names}</p>

@@ -93,6 +93,8 @@ export const ServicesView: React.FC = () => {
 
   // Quantidade de voluntários servindo por ministério: Record<ministryName, number>
   const [ministryVolunteerCounts, setMinistryVolunteerCounts] = useState<Record<string, number>>({});
+  // Ministração: nome do ministro(a) em vez de quantidade
+  const [ministracaoMinisterName, setMinistracaoMinisterName] = useState<string>('');
 
   // Auto-ajuste do time para líder de time
   useEffect(() => {
@@ -109,15 +111,28 @@ export const ServicesView: React.FC = () => {
     const breakdown: Record<string, { count: number; names: string }> = {};
 
     OFFICIAL_MINISTRIES.forEach((m) => {
-      const count = Number(ministryVolunteerCounts[m.name]) || 0;
-      totalCount += count;
-      if (count > 0) {
-        ministriesWithVolunteers += 1;
+      if (m.name === 'Ministração') {
+        const hasMinister = Boolean(ministracaoMinisterName.trim());
+        const count = hasMinister ? 1 : 0;
+        totalCount += count;
+        if (hasMinister) {
+          ministriesWithVolunteers += 1;
+        }
+        breakdown[m.name] = {
+          count,
+          names: ministracaoMinisterName.trim()
+        };
+      } else {
+        const count = Number(ministryVolunteerCounts[m.name]) || 0;
+        totalCount += count;
+        if (count > 0) {
+          ministriesWithVolunteers += 1;
+        }
+        breakdown[m.name] = {
+          count,
+          names: ''
+        };
       }
-      breakdown[m.name] = {
-        count,
-        names: ''
-      };
     });
 
     return {
@@ -125,13 +140,14 @@ export const ServicesView: React.FC = () => {
       ministriesInvolvedCount: ministriesWithVolunteers,
       ministryBreakdownCalculated: breakdown
     };
-  }, [ministryVolunteerCounts]);
+  }, [ministryVolunteerCounts, ministracaoMinisterName]);
 
   // Abrir modal para novo culto
   const handleOpenNewModal = () => {
     setEditingServiceId(null);
     setServiceDate(new Date().toISOString().split('T')[0]);
     setPreacherName('');
+    setMinistracaoMinisterName('');
     setServingTeam((isTeamLeader || isVolunteer) && profile?.team ? profile.team : 'Time 1');
     setMembersAttendance(0);
     setTotalVisitors(0);
@@ -171,6 +187,10 @@ export const ServicesView: React.FC = () => {
       counts[m.name] = Number(savedCount) || 0;
     });
 
+    // Ministração: carregar nome do ministro
+    const ministerName = breakdown['Ministração']?.names || '';
+    setMinistracaoMinisterName(ministerName);
+
     setMinistryVolunteerCounts(counts);
     setIsModalOpen(true);
   };
@@ -180,6 +200,11 @@ export const ServicesView: React.FC = () => {
     e.preventDefault();
     try {
       setIsSubmitting(true);
+
+      const countsPayload = {
+        ...ministryVolunteerCounts,
+        'Ministração': ministracaoMinisterName.trim() ? 1 : 0
+      };
 
       const payload = {
         service_date: serviceDate,
@@ -195,7 +220,7 @@ export const ServicesView: React.FC = () => {
         volunteers_served_count: totalVolunteersCalculated,
         volunteers_served_ids: [],
         ministry_breakdown: ministryBreakdownCalculated,
-        ministry_volunteers_count: ministryVolunteerCounts,
+        ministry_volunteers_count: countsPayload,
         notes,
         status: 'approved' as const,
       };
@@ -781,9 +806,11 @@ export const ServicesView: React.FC = () => {
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
                       {OFFICIAL_MINISTRIES.map((min) => {
+                        const isMinistracao = min.name === 'Ministração';
+                        const ministerName = breakdown['Ministração']?.names || '';
                         const savedCount = service.ministry_volunteers_count?.[min.name] ?? (breakdown[min.name]?.count || 0);
-                        const count = Number(savedCount) || 0;
-                        const hasServed = count > 0;
+                        const count = isMinistracao ? (ministerName ? 1 : Number(savedCount) || 0) : Number(savedCount) || 0;
+                        const hasServed = isMinistracao ? Boolean(ministerName || count > 0) : count > 0;
 
                         return (
                           <div 
@@ -801,14 +828,20 @@ export const ServicesView: React.FC = () => {
                               <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
                                 hasServed ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
                               }`}>
-                                {count}
+                                {isMinistracao ? (ministerName ? '1' : count) : count}
                               </span>
                             </div>
 
                             <p className="mt-1 text-[10px] text-slate-400 truncate">{min.description}</p>
-                            <p className="mt-2 text-[11px] font-bold text-slate-700">
-                              {count} {count === 1 ? 'voluntário serviu' : 'voluntários serviram'}
-                            </p>
+                            {isMinistracao ? (
+                              <p className="mt-2 text-[11px] font-bold text-purple-700 truncate" title={ministerName}>
+                                🎤 {ministerName ? `Ministro(a): ${ministerName}` : 'Ministro não informado'}
+                              </p>
+                            ) : (
+                              <p className="mt-2 text-[11px] font-bold text-slate-700">
+                                {count} {count === 1 ? 'voluntário serviu' : 'voluntários serviram'}
+                              </p>
+                            )}
                           </div>
                         );
                       })}
@@ -997,13 +1030,17 @@ export const ServicesView: React.FC = () => {
                 {/* Grade com os 10 Ministérios Oficiais e campo numérico individual */}
                 <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                   {OFFICIAL_MINISTRIES.map((min) => {
-                    const count = ministryVolunteerCounts[min.name] || 0;
+                    const isMinistracao = min.name === 'Ministração';
+                    const count = isMinistracao 
+                      ? (ministracaoMinisterName.trim() ? 1 : 0) 
+                      : (ministryVolunteerCounts[min.name] || 0);
+                    const isActive = isMinistracao ? Boolean(ministracaoMinisterName.trim()) : count > 0;
 
                     return (
                       <div
                         key={min.name}
                         className={`rounded-2xl border p-3 flex flex-col justify-between transition-all ${
-                          count > 0 ? 'border-blue-300 bg-blue-50/40' : 'border-slate-200/80 bg-slate-50/50'
+                          isActive ? 'border-blue-300 bg-blue-50/40' : 'border-slate-200/80 bg-slate-50/50'
                         }`}
                       >
                         <div>
@@ -1011,31 +1048,46 @@ export const ServicesView: React.FC = () => {
                             <span className="text-xs font-bold text-slate-900 truncate mr-1" title={min.name}>
                               {min.name}
                             </span>
-                            {count > 0 && (
+                            {isActive && (
                               <span className="h-2 w-2 rounded-full bg-blue-600 shrink-0"></span>
                             )}
                           </div>
                           <span className="text-[10px] text-slate-400 block truncate mt-0.5">
-                            {min.description}
+                            {isMinistracao ? 'Voz & Direção do Louvor' : min.description}
                           </span>
                         </div>
 
-                        <div className="mt-3 flex items-center gap-2">
-                          <input
-                            type="number"
-                            min="0"
-                            value={count}
-                            onChange={(e) => {
-                              const val = Math.max(0, parseInt(e.target.value) || 0);
-                              setMinistryVolunteerCounts((prev) => ({
-                                ...prev,
-                                [min.name]: val
-                              }));
-                            }}
-                            className="w-full rounded-xl border border-slate-200 bg-white p-2 text-center text-sm font-black text-blue-700 focus:border-blue-500 focus:outline-none"
-                          />
-                          <span className="text-[10px] font-bold text-slate-500 shrink-0">vol.</span>
-                        </div>
+                        {isMinistracao ? (
+                          <div className="mt-3">
+                            <label className="text-[10px] font-bold uppercase text-purple-700 block mb-1">
+                              Nome do Ministro(a)
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="Nome do ministro(a)..."
+                              value={ministracaoMinisterName}
+                              onChange={(e) => setMinistracaoMinisterName(e.target.value)}
+                              className="w-full rounded-xl border border-purple-200 bg-white p-2 text-xs font-bold text-purple-900 placeholder-slate-400 focus:border-purple-500 focus:outline-none"
+                            />
+                          </div>
+                        ) : (
+                          <div className="mt-3 flex items-center gap-2">
+                            <input
+                              type="number"
+                              min="0"
+                              value={count}
+                              onChange={(e) => {
+                                const val = Math.max(0, parseInt(e.target.value) || 0);
+                                setMinistryVolunteerCounts((prev) => ({
+                                  ...prev,
+                                  [min.name]: val
+                                }));
+                              }}
+                              className="w-full rounded-xl border border-slate-200 bg-white p-2 text-center text-sm font-black text-blue-700 focus:border-blue-500 focus:outline-none"
+                            />
+                            <span className="text-[10px] font-bold text-slate-500 shrink-0">vol.</span>
+                          </div>
+                        )}
                       </div>
                     );
                   })}

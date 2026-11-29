@@ -27,11 +27,14 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const AuthProvider: React.FC<{ 
+  children: React.ReactNode;
+  customProfile?: UserProfile | null;
+}> = ({ children, customProfile }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [profile, setProfile] = useState<UserProfile | null>(customProfile !== undefined ? customProfile : null);
+  const [isLoading, setIsLoading] = useState(customProfile !== undefined ? false : true);
   const [isPendingApproval, setIsPendingApproval] = useState(false);
 
   const loadUserProfile = useCallback(async (userId: string, userEmail?: string) => {
@@ -84,6 +87,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
+    if (customProfile !== undefined) {
+      setProfile(customProfile);
+      setIsLoading(false);
+      setIsPendingApproval(false);
+      return;
+    }
+
     let mounted = true;
 
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -115,7 +125,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       mounted = false;
       subscription.unsubscribe();
     };
-  }, [loadUserProfile]);
+  }, [loadUserProfile, customProfile]);
 
   const signIn = async (identifier: string, password: string) => {
     try {
@@ -210,6 +220,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOut = async () => {
+    if (customProfile !== undefined) {
+      setProfile(null);
+      return;
+    }
     try {
       await supabase.auth.signOut();
     } catch (err) {
