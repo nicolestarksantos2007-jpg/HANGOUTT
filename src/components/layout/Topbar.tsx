@@ -15,6 +15,7 @@ interface TopbarProps {
 const PAGE_TITLES: Record<HangoutPageKey, { title: string; subtitle: string }> = {
   dashboard: { title: 'Dashboard Geral', subtitle: 'Métricas oficiais de cultos, presenças, decisões e crescimento mensal' },
   services: { title: 'Dados de Cultos', subtitle: 'Registros por data: membros, visitantes, decisões e voluntários escalados' },
+  schedules: { title: 'Escalas de Voluntários', subtitle: 'Organização de escalas por culto, ministérios e equipes' },
   volunteers: { title: 'Voluntários', subtitle: 'Gestão dos 4 times, escalas e ministérios' },
   visitors: { title: 'Visitantes', subtitle: 'Contatos, acolhimento pastoral, IGrupos e Outblend' },
   integration: { title: 'Integração Hangout', subtitle: 'Jornada do visitante e consolidação' },
@@ -54,6 +55,12 @@ export const Topbar: React.FC<TopbarProps> = ({
         >
           <Menu className="h-5 w-5" />
         </button>
+
+        <img
+          src="/hangout-logo.jpg"
+          alt="Hangout"
+          className="h-9 w-9 rounded-xl object-cover border border-slate-200 lg:hidden"
+        />
 
         <div>
           <div className="flex items-center gap-2">

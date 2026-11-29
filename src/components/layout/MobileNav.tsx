@@ -4,7 +4,7 @@ import React from 'react';
 import { useHangout } from '@/context/HangoutContext';
 import { useAuth } from '@/context/AuthContext';
 import { HangoutPageKey } from '@/types/hangout';
-import { LayoutDashboard, Calendar, ClipboardList, Building2, Menu, Users } from 'lucide-react';
+import { LayoutDashboard, Calendar, ClipboardList, CalendarDays, Menu, Users } from 'lucide-react';
 
 interface MobileNavProps {
   onOpenSidebar: () => void;
@@ -47,6 +47,19 @@ export const MobileNav: React.FC<MobileNavProps> = ({ onOpenSidebar }) => {
           >
             <Calendar className="h-5 w-5" />
             <span className="mt-0.5 text-[10px] font-medium">Cultos</span>
+          </button>
+        )}
+
+        {/* Escalas de Culto (exceto lider_ministerio) */}
+        {!isMinistryLeader && (
+          <button
+            onClick={() => handleNav('schedules')}
+            className={`flex flex-col items-center justify-center rounded-xl px-2.5 py-1 transition-colors ${
+              activeTab === 'schedules' ? 'font-bold text-blue-600' : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <CalendarDays className="h-5 w-5" />
+            <span className="mt-0.5 text-[10px] font-medium">Escalas</span>
           </button>
         )}
 

@@ -6,6 +6,7 @@ import {
   Ministry, 
   Volunteer, 
   ServiceVisitor, 
+  Schedule,
   DashboardMetrics,
   HangoutPageKey,
   ServiceStatus
@@ -16,6 +17,10 @@ import {
   fetchMinistries, 
   fetchVolunteers, 
   fetchVisitors, 
+  fetchSchedules,
+  createSchedule as apiCreateSchedule,
+  updateSchedule as apiUpdateSchedule,
+  deleteSchedule as apiDeleteSchedule,
   createService as apiCreateService,
   updateService as apiUpdateService,
   deleteService as apiDeleteService,
@@ -37,6 +42,7 @@ interface HangoutContextType {
   ministries: Ministry[];
   volunteers: Volunteer[];
   visitors: ServiceVisitor[];
+  schedules: Schedule[];
   metrics: DashboardMetrics;
   selectedMonth: string;
   setSelectedMonth: (m: string) => void;
@@ -48,6 +54,11 @@ interface HangoutContextType {
   deleteService: (id: string) => Promise<void>;
   approveService: (id: string, reviewerId?: string) => Promise<void>;
   returnService: (id: string, reason: string, reviewerId?: string) => Promise<void>;
+
+  // Ações de Escalas
+  addSchedule: (schedule: Omit<Schedule, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
+  updateSchedule: (id: string, updates: Partial<Schedule>) => Promise<void>;
+  deleteSchedule: (id: string) => Promise<void>;
   
   // Ações de Voluntários
   addVolunteer: (volunteer: Omit<Volunteer, 'id' | 'created_at' | 'ministries'>, ministryIds?: string[]) => Promise<void>;
@@ -72,6 +83,7 @@ export function HangoutProvider({ children }: { children: React.ReactNode }) {
   const [ministries, setMinistries] = useState<Ministry[]>([]);
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [visitors, setVisitors] = useState<ServiceVisitor[]>([]);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [metrics, setMetrics] = useState<DashboardMetrics>({
     totalNewPeople: 0,
     totalVisitors: 0,
@@ -95,13 +107,15 @@ export function HangoutProvider({ children }: { children: React.ReactNode }) {
         servList, 
         minList, 
         volList, 
-        visList
+        visList,
+        schedList
       ] = await Promise.all([
         fetchDashboardMetrics(selectedMonth),
         fetchServices(),
         fetchMinistries(),
         fetchVolunteers(),
-        fetchVisitors(true) // Inclui todos para filtrar na view
+        fetchVisitors(true), // Inclui todos para filtrar na view
+        fetchSchedules()
       ]);
 
       setMetrics(dashMetrics);
@@ -109,6 +123,7 @@ export function HangoutProvider({ children }: { children: React.ReactNode }) {
       setMinistries(minList);
       setVolunteers(volList);
       setVisitors(visList);
+      setSchedules(schedList);
     } catch (err) {
       console.error('Erro ao carregar dados do Hangout:', err);
     } finally {
@@ -192,6 +207,22 @@ export function HangoutProvider({ children }: { children: React.ReactNode }) {
     await refreshData();
   };
 
+  // Handlers: Escalas
+  const addSchedule = async (schedule: Omit<Schedule, 'id' | 'created_at' | 'updated_at'>) => {
+    await apiCreateSchedule(schedule);
+    await refreshData();
+  };
+
+  const updateSchedule = async (id: string, updates: Partial<Schedule>) => {
+    await apiUpdateSchedule(id, updates);
+    await refreshData();
+  };
+
+  const deleteSchedule = async (id: string) => {
+    await apiDeleteSchedule(id);
+    await refreshData();
+  };
+
   return (
     <HangoutContext.Provider value={{
       activeTab,
@@ -201,6 +232,7 @@ export function HangoutProvider({ children }: { children: React.ReactNode }) {
       ministries,
       volunteers,
       visitors,
+      schedules,
       metrics,
       selectedMonth,
       setSelectedMonth,
@@ -210,6 +242,9 @@ export function HangoutProvider({ children }: { children: React.ReactNode }) {
       deleteService,
       approveService,
       returnService,
+      addSchedule,
+      updateSchedule,
+      deleteSchedule,
       addVolunteer,
       updateVolunteer,
       deleteVolunteer,

@@ -4,13 +4,14 @@ export type UserRole =
   | 'lider_ministerio'
   | 'volunteer';
 
-export type UserStatus = 'pending' | 'approved' | 'rejected';
+export type UserStatus = 'pending' | 'approved' | 'rejected' | 'inactive' | 'deleted';
 
 export type ServiceStatus = 'draft' | 'submitted' | 'in_review' | 'returned' | 'approved';
 
 export type HangoutPageKey = 
   | 'dashboard' 
   | 'services' 
+  | 'schedules' // NOVA ABA: ESCALAS
   | 'volunteers' 
   | 'visitors' 
   | 'integration'
@@ -32,6 +33,26 @@ export interface UserProfile {
   status: UserStatus;
   is_active: boolean;
   avatar_url?: string;
+  deleted_at?: string;
+  deleted_by?: string;
+  deleted_by_name?: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface Schedule {
+  id: string;
+  schedule_date: string; // YYYY-MM-DD
+  team: string; // 'Time 1', 'Time 2', 'Time 3', 'Time 4'
+  title: string;
+  service_time: string;
+  service_id?: string;
+  volunteer_ids: string[];
+  ministry_assignments: Record<string, string[]>; // Nome do ministério -> IDs dos voluntários
+  notes?: string;
+  status: 'draft' | 'confirmed';
+  created_by?: string;
+  created_by_name?: string;
   created_at: string;
   updated_at?: string;
 }

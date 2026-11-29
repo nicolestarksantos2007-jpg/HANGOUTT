@@ -7,23 +7,49 @@ const supabaseAdmin = createClient(
 );
 
 // Validador: somente Líder Base pode gerenciar ou excluir usuários
-async function verifyBaseLeader(userId: string): Promise<boolean> {
-  if (!userId) return false;
+async function getCallerProfile(userId: string) {
+  if (!userId) return null;
   const { data: profile } = await supabaseAdmin
     .from('profiles')
-    .select('role, email')
+    .select('id, role, full_name, email, is_active')
     .eq('id', userId)
     .single();
 
-  if (!profile) return false;
-  return (
-    profile.role === 'lider_base' || 
-    profile.email === 'eduardopiccinimartins@gmail.com' ||
-    profile.email === 'nicolestarksantos2007@gmail.com'
-  );
+  return profile;
 }
 
-// 1. DELETE: Remover voluntário ou líder de time
+// GET: Listar todos os usuários para o painel administrativo do líder base
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const currentUserId = searchParams.get('userId');
+
+    if (!currentUserId) {
+      return NextResponse.json({ error: 'Identificação necessária.' }, { status: 400 });
+    }
+
+    const caller = await getCallerProfile(currentUserId);
+    if (!caller || caller.role !== 'lider_base') {
+      return NextResponse.json({ error: 'Acesso negado: apenas Líderes Base podem gerenciar usuários.' }, { status: 403 });
+    }
+
+    const { data: users, error } = await supabaseAdmin
+      .from('profiles')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ users: users || [] });
+  } catch (err: any) {
+    console.error('Erro ao listar usuários:', err);
+    return NextResponse.json({ error: err.message || 'Erro inesperado.' }, { status: 500 });
+  }
+}
+
+// DELETE: Exclusão com revogação de acesso e preservação de histórico
 export async function DELETE(req: NextRequest) {
   try {
     const { profileId, currentUserId } = await req.json();
@@ -32,20 +58,15 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: 'IDs de perfil e autorização são obrigatórios.' }, { status: 400 });
     }
 
-    const isAuthorized = await verifyBaseLeader(currentUserId);
-    if (!isAuthorized) {
-      return NextResponse.json({ error: 'Acesso negado: apenas Líderes Base podem remover membros.' }, { status: 403 });
-    }
-
-    // Não permite excluir a si mesmo
-    if (profileId === currentUserId) {
-      return NextResponse.json({ error: 'Você não pode excluir sua própria conta de Líder Base.' }, { status: 400 });
+    const caller = await getCallerProfile(currentUserId);
+    if (!caller || caller.role !== 'lider_base') {
+      return NextResponse.json({ error: 'Acesso negado: apenas Líderes Base podem excluir membros.' }, { status: 403 });
     }
 
     // Busca perfil a ser removido
     const { data: targetProfile } = await supabaseAdmin
       .from('profiles')
-      .select('id, full_name, role, email')
+      .select('id, full_name, role, email, is_active, status')
       .eq('id', profileId)
       .single();
 
@@ -53,32 +74,70 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: 'Perfil não encontrado.' }, { status: 404 });
     }
 
-    // 1. Remove de public.volunteers
-    await supabaseAdmin
-      .from('volunteers')
-      .delete()
-      .or(`profile_id.eq.${profileId},full_name.eq."${targetProfile.full_name}"`);
+    // Proteção dos Administradores:
+    // Se o alvo for Líder Base, verifica se é o único Líder Base ativo
+    if (targetProfile.role === 'lider_base') {
+      const { data: baseLeaders } = await supabaseAdmin
+        .from('profiles')
+        .select('id')
+        .eq('role', 'lider_base')
+        .neq('status', 'deleted')
+        .eq('is_active', true);
 
-    // 2. Remove de public.profiles
-    const { error: profileDelErr } = await supabaseAdmin
-      .from('profiles')
-      .delete()
-      .eq('id', profileId);
+      const activeCount = baseLeaders ? baseLeaders.length : 0;
+      if (activeCount <= 1) {
+        return NextResponse.json({ 
+          error: 'Operação bloqueada: não é permitido excluir o único Líder Base ativo do sistema. Promova outro Líder Base antes.' 
+        }, { status: 400 });
+      }
 
-    if (profileDelErr) {
-      console.error('Erro ao deletar perfil:', profileDelErr);
+      // Se for tentar excluir a própria conta
+      if (profileId === currentUserId) {
+        return NextResponse.json({
+          error: 'Por segurança, você não pode excluir sua própria conta de Líder Base. Peça a outro Líder Base para gerenciar seu acesso.'
+        }, { status: 400 });
+      }
     }
 
-    // 3. Remove de auth.users
+    const nowIso = new Date().toISOString();
+
+    // 1. Marca perfil como 'deleted', revoga is_active e salva auditoria
+    const { error: profileErr } = await supabaseAdmin
+      .from('profiles')
+      .update({
+        is_active: false,
+        status: 'deleted',
+        deleted_at: nowIso,
+        deleted_by: currentUserId,
+        deleted_by_name: caller.full_name,
+        updated_at: nowIso
+      })
+      .eq('id', profileId);
+
+    if (profileErr) {
+      console.error('Erro ao marcar perfil como deleted:', profileErr);
+      return NextResponse.json({ error: profileErr.message }, { status: 500 });
+    }
+
+    // 2. Preserva histórico em public.volunteers marcando como inativo (não deleta as linhas para manter histórico de cultos)
+    await supabaseAdmin
+      .from('volunteers')
+      .update({
+        status: 'inactive',
+        updated_at: nowIso
+      })
+      .or(`profile_id.eq.${profileId},full_name.eq."${targetProfile.full_name}"`);
+
+    // 3. Remove/revoga credenciais do Auth para não permitir mais login
     try {
       await supabaseAdmin.auth.admin.deleteUser(profileId);
     } catch (authDelErr) {
-      console.warn('Nota ao deletar auth user:', authDelErr);
+      console.warn('Nota ao excluir do auth:', authDelErr);
     }
 
     return NextResponse.json({
       success: true,
-      message: `Usuário ${targetProfile.full_name} removido com sucesso do sistema.`
+      message: `Usuário ${targetProfile.full_name} excluído do sistema com sucesso. Histórico preservado.`
     });
   } catch (err: any) {
     console.error('Erro ao excluir usuário:', err);
@@ -86,7 +145,7 @@ export async function DELETE(req: NextRequest) {
   }
 }
 
-// 2. PATCH: Atualizar time, desvincular de time ou alterar papel
+// PATCH: Aprovação, Desativação Temporária, Reativação, Time e Ministério
 export async function PATCH(req: NextRequest) {
   try {
     const { profileId, currentUserId, updates } = await req.json();
@@ -95,14 +154,14 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Parâmetros incompletos.' }, { status: 400 });
     }
 
-    const isAuthorized = await verifyBaseLeader(currentUserId);
-    if (!isAuthorized) {
+    const caller = await getCallerProfile(currentUserId);
+    if (!caller || caller.role !== 'lider_base') {
       return NextResponse.json({ error: 'Acesso negado: apenas Líderes Base podem gerenciar membros.' }, { status: 403 });
     }
 
     const { data: targetProfile } = await supabaseAdmin
       .from('profiles')
-      .select('id, full_name, team, role')
+      .select('id, full_name, team, role, status, is_active')
       .eq('id', profileId)
       .single();
 
@@ -110,14 +169,47 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Perfil não encontrado.' }, { status: 404 });
     }
 
-    // Atualiza profiles
+    // Proteção: não desativar o único líder base
+    if (targetProfile.role === 'lider_base' && (updates.status === 'inactive' || updates.is_active === false)) {
+      const { data: baseLeaders } = await supabaseAdmin
+        .from('profiles')
+        .select('id')
+        .eq('role', 'lider_base')
+        .neq('status', 'deleted')
+        .eq('is_active', true);
+
+      if ((baseLeaders?.length || 0) <= 1) {
+        return NextResponse.json({
+          error: 'Operação bloqueada: não é possível desativar o único Líder Base ativo do sistema.'
+        }, { status: 400 });
+      }
+    }
+
     const payload: any = {
       updated_at: new Date().toISOString()
     };
+
     if (updates.team !== undefined) payload.team = updates.team;
     if (updates.role !== undefined) payload.role = updates.role;
-    if (updates.status !== undefined) payload.status = updates.status;
     if (updates.ministry !== undefined) payload.ministry = updates.ministry;
+
+    // Gerenciamento de Status e Desativação / Reativação
+    if (updates.action === 'deactivate' || updates.status === 'inactive') {
+      payload.status = 'inactive';
+      payload.is_active = false;
+    } else if (updates.action === 'reactivate') {
+      payload.status = 'approved';
+      payload.is_active = true;
+    } else if (updates.status !== undefined) {
+      payload.status = updates.status;
+      if (updates.status === 'approved') {
+        payload.is_active = true;
+      }
+    }
+
+    if (updates.is_active !== undefined && payload.is_active === undefined) {
+      payload.is_active = updates.is_active;
+    }
 
     const { data: updatedProfile, error: updateErr } = await supabaseAdmin
       .from('profiles')
@@ -130,13 +222,18 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: updateErr.message }, { status: 400 });
     }
 
-    // Se aprovou ou alterou time/ministério, sincroniza em public.volunteers
+    // Sincroniza em public.volunteers
     if (updatedProfile.role === 'volunteer') {
-      const volPayload: any = {};
+      const volPayload: any = {
+        updated_at: new Date().toISOString()
+      };
       if (updates.team !== undefined) volPayload.team = updates.team;
       if (updates.ministry !== undefined) {
         volPayload.ministry = updates.ministry;
         volPayload.ministries = [updates.ministry];
+      }
+      if (payload.is_active !== undefined) {
+        volPayload.status = payload.is_active ? 'active' : 'inactive';
       }
 
       const { data: existingVol } = await supabaseAdmin
@@ -146,10 +243,8 @@ export async function PATCH(req: NextRequest) {
         .limit(1);
 
       if (existingVol && existingVol.length > 0) {
-        if (Object.keys(volPayload).length > 0) {
-          await supabaseAdmin.from('volunteers').update(volPayload).eq('id', existingVol[0].id);
-        }
-      } else if (updates.status === 'approved') {
+        await supabaseAdmin.from('volunteers').update(volPayload).eq('id', existingVol[0].id);
+      } else if (payload.status === 'approved') {
         await supabaseAdmin.from('volunteers').insert([{
           full_name: targetProfile.full_name,
           team: updatedProfile.team || 'Time 1',
@@ -164,7 +259,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({
       success: true,
       profile: updatedProfile,
-      message: `Perfil de ${targetProfile.full_name} atualizado com sucesso.`
+      message: `Status de ${targetProfile.full_name} atualizado para ${payload.status || 'atualizado'}.`
     });
   } catch (err: any) {
     console.error('Erro ao atualizar membro:', err);

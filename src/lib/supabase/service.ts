@@ -4,6 +4,7 @@ import {
   Ministry, 
   Volunteer, 
   ServiceVisitor, 
+  Schedule,
   DashboardMetrics,
   MonthlyMetricItem,
   ServiceStatus
@@ -559,3 +560,103 @@ export async function deleteVisitor(id: string): Promise<boolean> {
   }
   return true;
 }
+
+// ==========================================
+// 6. GESTÃO DE ESCALAS (SCHEDULES)
+// ==========================================
+
+export async function fetchSchedules(teamFilter?: string, monthFilter?: string): Promise<Schedule[]> {
+  try {
+    let query = supabase
+      .from('schedules')
+      .select('*')
+      .order('schedule_date', { ascending: true });
+
+    if (teamFilter && teamFilter !== 'all') {
+      query = query.eq('team', teamFilter);
+    }
+
+    if (monthFilter && monthFilter !== 'all') {
+      const startOfMonth = `${monthFilter}-01`;
+      const [year, month] = monthFilter.split('-').map(Number);
+      const daysInMonth = new Date(year, month, 0).getDate();
+      const endOfMonth = `${monthFilter}-${String(daysInMonth).padStart(2, '0')}`;
+      query = query.gte('schedule_date', startOfMonth).lte('schedule_date', endOfMonth);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      console.error('Erro ao buscar escalas:', error);
+      return [];
+    }
+
+    return (data || []).map((s: any) => ({
+      ...s,
+      volunteer_ids: Array.isArray(s.volunteer_ids) ? s.volunteer_ids : [],
+      ministry_assignments: typeof s.ministry_assignments === 'object' && s.ministry_assignments !== null ? s.ministry_assignments : {}
+    })) as Schedule[];
+  } catch (err) {
+    console.error('Falha ao listar escalas:', err);
+    return [];
+  }
+}
+
+export async function createSchedule(schedule: Omit<Schedule, 'id' | 'created_at' | 'updated_at'>): Promise<Schedule> {
+  const { data, error } = await supabase
+    .from('schedules')
+    .insert([{
+      ...schedule,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    }])
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Erro ao criar escala:', error);
+    throw error;
+  }
+
+  return {
+    ...data,
+    volunteer_ids: Array.isArray(data.volunteer_ids) ? data.volunteer_ids : [],
+    ministry_assignments: typeof data.ministry_assignments === 'object' && data.ministry_assignments !== null ? data.ministry_assignments : {}
+  } as Schedule;
+}
+
+export async function updateSchedule(id: string, updates: Partial<Schedule>): Promise<Schedule> {
+  const { data, error } = await supabase
+    .from('schedules')
+    .update({
+      ...updates,
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Erro ao atualizar escala:', error);
+    throw error;
+  }
+
+  return {
+    ...data,
+    volunteer_ids: Array.isArray(data.volunteer_ids) ? data.volunteer_ids : [],
+    ministry_assignments: typeof data.ministry_assignments === 'object' && data.ministry_assignments !== null ? data.ministry_assignments : {}
+  } as Schedule;
+}
+
+export async function deleteSchedule(id: string): Promise<boolean> {
+  const { error } = await supabase
+    .from('schedules')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    console.error('Erro ao excluir escala:', error);
+    throw error;
+  }
+  return true;
+}
+

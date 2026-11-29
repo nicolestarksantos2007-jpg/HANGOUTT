@@ -17,7 +17,8 @@ import {
   ShieldCheck,
   LogOut,
   Sparkles,
-  Share2
+  Share2,
+  CalendarDays
 } from 'lucide-react';
 
 interface NavItem {
@@ -39,6 +40,13 @@ const ALL_NAV_ITEMS: NavItem[] = [
     key: 'services', 
     label: 'Dados de Cultos', 
     icon: Calendar,
+    allowedRoles: ['lider_base', 'lider_time', 'volunteer']
+  },
+  { 
+    key: 'schedules', 
+    label: 'Escalas', 
+    icon: CalendarDays,
+    badge: 'Cultos',
     allowedRoles: ['lider_base', 'lider_time', 'volunteer']
   },
   { 
@@ -119,9 +127,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         {/* Brand Header */}
         <div className="flex h-20 items-center justify-between border-b border-white/10 px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-700 to-blue-500 shadow-lg shadow-blue-600/30">
-              <Flame className="h-6 w-6 text-white" />
-            </div>
+            <img
+              src="/hangout-logo.jpg"
+              alt="Hangout Logo"
+              className="h-11 w-11 rounded-2xl object-cover border border-white/20 shadow-lg shadow-blue-600/30"
+            />
             <div>
               <h1 className="text-xl font-bold tracking-tight text-white">HANGOUT</h1>
               <p className="text-xs font-medium text-blue-300">Gestão de Cultos & Vidas</p>

@@ -34,11 +34,30 @@ import {
 } from 'lucide-react';
 
 export const VisitorsView: React.FC = () => {
-  const { visitors, addVisitor, updateVisitor, archiveVisitor, deleteVisitor, services } = useHangout();
+  const { visitors, addVisitor, updateVisitor, archiveVisitor, deleteVisitor, services, schedules, volunteers } = useHangout();
   const { profile } = useAuth();
 
+  const isVolunteer = profile?.role === 'volunteer';
   const isTeamLeader = profile?.role === 'lider_time';
   const isBaseLeader = profile?.role === 'lider_base';
+
+  // ID do voluntário logado
+  const currentVolunteerId = useMemo(() => {
+    if (!profile) return null;
+    const match = volunteers.find(
+      (v) => (v.profile_id && v.profile_id === profile.id) || 
+             (v.full_name && v.full_name.toLowerCase() === profile.full_name.toLowerCase())
+    );
+    return match ? match.id : profile.id;
+  }, [profile, volunteers]);
+
+  // Datas em que o voluntário está escalado para servir
+  const volunteerScheduledDates = useMemo(() => {
+    if (!isVolunteer || !currentVolunteerId) return [];
+    return schedules
+      .filter((s) => s.volunteer_ids && s.volunteer_ids.includes(currentVolunteerId))
+      .map((s) => s.schedule_date);
+  }, [isVolunteer, currentVolunteerId, schedules]);
 
   // Sub-abas: Ativos vs Arquivados
   const [activeSubTab, setActiveSubTab] = useState<'active' | 'archived'>('active');
@@ -229,10 +248,20 @@ export const VisitorsView: React.FC = () => {
 
   // Filtragem dos Visitantes
   const { activeVisitors, archivedVisitors, filteredList } = useMemo(() => {
+    // Para voluntários: só exibe visitantes das datas em que estão escalados ou sob sua responsabilidade
+    const baseVisitors = isVolunteer
+      ? visitors.filter((v) => {
+          const dateMatch = v.visit_date && volunteerScheduledDates.includes(v.visit_date);
+          const nameMatch = v.contact_volunteer_name && profile?.full_name && 
+            v.contact_volunteer_name.toLowerCase() === profile.full_name.toLowerCase();
+          return Boolean(dateMatch || nameMatch);
+        })
+      : visitors;
+
     const active: ServiceVisitor[] = [];
     const archived: ServiceVisitor[] = [];
 
-    visitors.forEach((v) => {
+    baseVisitors.forEach((v) => {
       if (v.is_archived) {
         archived.push(v);
       } else {
@@ -270,7 +299,7 @@ export const VisitorsView: React.FC = () => {
       archivedVisitors: archived,
       filteredList: filtered
     };
-  }, [visitors, activeSubTab, searchTerm, contactFilter]);
+  }, [visitors, activeSubTab, searchTerm, contactFilter, isVolunteer, volunteerScheduledDates, profile]);
 
   // Formatar número de WhatsApp para link
   const getWhatsAppLink = (phoneStr?: string) => {
@@ -317,6 +346,25 @@ export const VisitorsView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Alerta de Escopo do Voluntário */}
+      {isVolunteer && (
+        <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 flex items-center gap-3 text-xs text-blue-900">
+          <Calendar className="h-5 w-5 text-blue-600 shrink-0" />
+          <div className="flex-1">
+            <span className="font-bold">Acesso Individual de Voluntário: </span>
+            {volunteerScheduledDates.length > 0 ? (
+              <span>
+                Você está visualizando visitantes dos cultos em que você está escalado para servir ({volunteerScheduledDates.length} {volunteerScheduledDates.length === 1 ? 'data' : 'datas'} escaladas).
+              </span>
+            ) : (
+              <span>
+                Você não possui escalas atribuídas no momento. As fichas de visitantes serão liberadas conforme você for escalado nos cultos.
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Sub-abas: Ativos vs Arquivados */}
       <div className="flex items-center gap-2 border-b border-slate-200 pb-3">

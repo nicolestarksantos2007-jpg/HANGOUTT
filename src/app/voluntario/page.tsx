@@ -4,11 +4,13 @@ import React, { useState } from 'react';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { HangoutProvider, useHangout } from '@/context/HangoutContext';
 import { ServicesView } from '@/components/views/ServicesView';
+import { SchedulesView } from '@/components/views/SchedulesView';
 import { VisitorsView } from '@/components/views/VisitorsView';
 import { IntegrationView } from '@/components/views/IntegrationView';
 import { 
   Flame, 
   Calendar, 
+  CalendarDays,
   ClipboardList, 
   Building2, 
   LogOut, 
@@ -63,9 +65,11 @@ function VolunteerAuthForm() {
       <div className="w-full max-w-md">
         {/* Brand */}
         <div className="text-center mb-6">
-          <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-700 to-blue-500 shadow-xl shadow-blue-600/40 mb-3">
-            <Flame className="h-7 w-7 text-white" />
-          </div>
+          <img
+            src="/hangout-logo.jpg"
+            alt="Hangout Logo"
+            className="h-16 w-16 rounded-2xl object-cover border border-white/20 shadow-xl shadow-blue-500/20 mb-3 mx-auto"
+          />
           <span className="inline-block rounded-full bg-blue-500/10 px-3 py-1 text-xs font-bold text-blue-300 border border-blue-500/30">
             Acesso Exclusivo
           </span>
@@ -197,7 +201,7 @@ function VolunteerAuthForm() {
 
 function VolunteerPortalContent() {
   const { session, user, profile, isLoading, signOut } = useAuth();
-  const [activeTab, setActiveTab] = useState<'services' | 'visitors' | 'integration'>('services');
+  const [activeTab, setActiveTab] = useState<'services' | 'schedules' | 'visitors' | 'integration'>('services');
 
   if (isLoading) {
     return (
@@ -220,9 +224,11 @@ function VolunteerPortalContent() {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md px-4 py-3 sm:px-6 shadow-xs">
         <div className="mx-auto flex max-w-7xl items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-md shadow-blue-600/30">
-              <Flame className="h-6 w-6" />
-            </div>
+            <img
+              src="/hangout-logo.jpg"
+              alt="Hangout Logo"
+              className="h-10 w-10 rounded-2xl object-cover border border-slate-200 shadow-sm"
+            />
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-black text-sm text-slate-900">HANGOUT</span>
@@ -268,6 +274,18 @@ function VolunteerPortalContent() {
           </button>
 
           <button
+            onClick={() => setActiveTab('schedules')}
+            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all shrink-0 ${
+              activeTab === 'schedules'
+                ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <CalendarDays className="h-4 w-4" />
+            <span>Minhas Escalas</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('visitors')}
             className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all shrink-0 ${
               activeTab === 'visitors'
@@ -296,6 +314,7 @@ function VolunteerPortalContent() {
       {/* Área de Conteúdo */}
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
         {activeTab === 'services' && <ServicesView />}
+        {activeTab === 'schedules' && <SchedulesView />}
         {activeTab === 'visitors' && <VisitorsView />}
         {activeTab === 'integration' && <IntegrationView />}
       </main>

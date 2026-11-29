@@ -12,6 +12,7 @@ import { HangoutPageKey } from '@/types/hangout';
 // Views Oficiais
 import { DashboardView } from '@/components/views/DashboardView';
 import { ServicesView } from '@/components/views/ServicesView';
+import { SchedulesView } from '@/components/views/SchedulesView';
 import { VisitorsView } from '@/components/views/VisitorsView';
 import { VolunteersView } from '@/components/views/VolunteersView';
 import { IntegrationView } from '@/components/views/IntegrationView';
@@ -34,14 +35,14 @@ function DashboardContent() {
         setActiveTab('volunteers');
       }
     } else if (profile.role === 'volunteer') {
-      // Voluntários acessam: Dados do Culto, Visitantes, Integração
-      const allowedVolunteerTabs: HangoutPageKey[] = ['services', 'visitors', 'visitor_card', 'integration'];
+      // Voluntários acessam: Dados do Culto, Escalas, Visitantes, Integração
+      const allowedVolunteerTabs: HangoutPageKey[] = ['services', 'schedules', 'visitors', 'visitor_card', 'integration'];
       if (!allowedVolunteerTabs.includes(activeTab)) {
         setActiveTab('services');
       }
     } else if (profile.role === 'lider_time') {
-      // Líder de time acessa: Dashboard, Cultos, Voluntários (do time), Visitantes, Integração
-      const allowedLeaderTabs: HangoutPageKey[] = ['dashboard', 'services', 'volunteers', 'visitors', 'visitor_card', 'integration'];
+      // Líder de time acessa: Dashboard, Cultos, Escalas, Voluntários (do time), Visitantes, Integração
+      const allowedLeaderTabs: HangoutPageKey[] = ['dashboard', 'services', 'schedules', 'volunteers', 'visitors', 'visitor_card', 'integration'];
       if (!allowedLeaderTabs.includes(activeTab)) {
         setActiveTab('dashboard');
       }
@@ -88,6 +89,7 @@ function DashboardContent() {
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {activeTab === 'dashboard' && <DashboardView />}
           {activeTab === 'services' && <ServicesView />}
+          {activeTab === 'schedules' && <SchedulesView />}
           {(activeTab === 'visitors' || activeTab === 'visitor_card') && <VisitorsView />}
           {(activeTab === 'volunteers' || activeTab === 'ministries') && <VolunteersView />}
           {activeTab === 'integration' && <IntegrationView />}

@@ -171,9 +171,11 @@ export const LoginView: React.FC = () => {
       <div className="w-full max-w-md">
         {/* Identidade Visual Superior */}
         <div className="text-center mb-6">
-          <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-700 to-blue-500 shadow-xl shadow-blue-600/40 mb-3">
-            <Flame className="h-7 w-7 text-white" />
-          </div>
+          <img
+            src="/hangout-logo.jpg"
+            alt="Hangout Logo"
+            className="h-20 w-20 rounded-3xl object-cover border-2 border-white/20 shadow-2xl shadow-blue-500/30 mb-3 mx-auto"
+          />
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase">
             HANGOUT
           </h1>

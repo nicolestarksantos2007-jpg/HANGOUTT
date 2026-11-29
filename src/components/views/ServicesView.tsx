@@ -38,11 +38,30 @@ import {
 const TEAMS_LIST = ['Time 1', 'Time 2', 'Time 3', 'Time 4', 'Geral / Todos os Times'];
 
 export const ServicesView: React.FC = () => {
-  const { services, addService, updateService, deleteService, volunteers } = useHangout();
+  const { services, addService, updateService, deleteService, volunteers, schedules } = useHangout();
   const { profile } = useAuth();
   
+  const isVolunteer = profile?.role === 'volunteer';
   const isTeamLeader = profile?.role === 'lider_time';
   const isBaseLeader = profile?.role === 'lider_base';
+
+  // ID do voluntário logado
+  const currentVolunteerId = useMemo(() => {
+    if (!profile) return null;
+    const match = volunteers.find(
+      (v) => (v.profile_id && v.profile_id === profile.id) || 
+             (v.full_name && v.full_name.toLowerCase() === profile.full_name.toLowerCase())
+    );
+    return match ? match.id : profile.id;
+  }, [profile, volunteers]);
+
+  // Datas em que o voluntário está escalado para servir
+  const volunteerScheduledDates = useMemo(() => {
+    if (!isVolunteer || !currentVolunteerId) return [];
+    return schedules
+      .filter((s) => s.volunteer_ids && s.volunteer_ids.includes(currentVolunteerId))
+      .map((s) => s.schedule_date);
+  }, [isVolunteer, currentVolunteerId, schedules]);
 
   // Filtros de visualização
   const [searchTerm, setSearchTerm] = useState('');
@@ -405,9 +424,30 @@ export const ServicesView: React.FC = () => {
         }
       }
 
+      // 4. REGRA FUNDAMENTAL PARA VOLUNTÁRIOS:
+      // O voluntário só poderá acessar informações e cultos referentes às datas em que estiver escalado para servir
+      if (isVolunteer) {
+        const isScheduledOnDate = volunteerScheduledDates.includes(s.service_date);
+        const servedInService = s.volunteers_served_ids && currentVolunteerId && s.volunteers_served_ids.includes(currentVolunteerId);
+        if (!isScheduledOnDate && !servedInService) {
+          return false;
+        }
+      }
+
       return matchesSearch && matchesTeam && matchesPeriod;
     });
-  }, [services, searchTerm, isTeamLeader, profile?.team, selectedTeamFilter, selectedPeriod, viewGranularity]);
+  }, [
+    services, 
+    searchTerm, 
+    isTeamLeader, 
+    profile?.team, 
+    selectedTeamFilter, 
+    selectedPeriod, 
+    viewGranularity,
+    isVolunteer,
+    volunteerScheduledDates,
+    currentVolunteerId
+  ]);
 
   // Métricas agregadas do período filtrado
   const filteredMetrics = useMemo(() => {
@@ -472,13 +512,15 @@ export const ServicesView: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={handleOpenNewModal}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-blue-600/20 transition-all hover:bg-blue-700 active:scale-95"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Lançar Dados do Culto</span>
-        </button>
+        {!isVolunteer && (
+          <button
+            onClick={handleOpenNewModal}
+            className="flex items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-blue-600/20 transition-all hover:bg-blue-700 active:scale-95"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Lançar Dados do Culto</span>
+          </button>
+        )}
       </div>
 
       {/* Barra de Filtros: Modo, Período, Time e Busca */}
@@ -760,15 +802,17 @@ export const ServicesView: React.FC = () => {
                       <span>Link</span>
                     </button>
 
-                    {/* Botão Editar Culto */}
-                    <button
-                      onClick={() => handleOpenEditModal(service)}
-                      className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-bold text-slate-700 hover:bg-white active:scale-95 transition-colors"
-                      title="Editar dados deste culto"
-                    >
-                      <Edit3 className="h-3.5 w-3.5 text-slate-600" />
-                      <span className="hidden sm:inline">Editar</span>
-                    </button>
+                    {/* Botão Editar Culto (Apenas Líderes) */}
+                    {!isVolunteer && (
+                      <button
+                        onClick={() => handleOpenEditModal(service)}
+                        className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-bold text-slate-700 hover:bg-white active:scale-95 transition-colors"
+                        title="Editar dados deste culto"
+                      >
+                        <Edit3 className="h-3.5 w-3.5 text-slate-600" />
+                        <span className="hidden sm:inline">Editar</span>
+                      </button>
+                    )}
 
                     {/* Botão Excluir Culto (Líder Base e Líder de Time) */}
                     {(isBaseLeader || isTeamLeader) && (
