@@ -17,7 +17,7 @@ function generateInternalEmail(fullName: string): string {
 
 export async function POST(req: NextRequest) {
   try {
-    const { fullName, password, role, team, email } = await req.json();
+    const { fullName, password, role, team, ministry, email } = await req.json();
 
     if (!fullName || !password) {
       return NextResponse.json({ error: 'Nome e senha são obrigatórios.' }, { status: 400 });
@@ -25,18 +25,23 @@ export async function POST(req: NextRequest) {
 
     const trimmedName = fullName.trim();
     const cleanEmail = email?.trim().toLowerCase() || generateInternalEmail(trimmedName);
-    const chosenTeam = role === 'lider_base' ? 'Liderança Base' : (team || 'Time 1');
+    const chosenRole = role || 'volunteer';
+    const chosenTeam = chosenRole === 'lider_base' 
+      ? 'Liderança Base' 
+      : chosenRole === 'lider_ministerio'
+      ? 'Geral'
+      : (team || 'Time 1');
 
-    // Regra de Acesso:
-    // 1. Voluntários: acesso liberado direto (status = 'approved')
-    // 2. Eduardo Piccini: Líder Base já aprovado
-    // 3. Demais Líderes Base e Líderes de Time: ficam pendentes aguardando aprovação do Eduardo
-    const isPreApproved = 
-      role === 'volunteer' ||
-      cleanEmail === 'eduardopiccinimartins@gmail.com' ||
-      trimmedName.toLowerCase() === 'eduardo piccini';
+    // Regras de Aprovação:
+    // 1. Líder Base com senha 'Hangout#' ou nomes oficiais já cadastrados: acesso imediato 'approved'
+    // 2. Voluntários, Líderes de Time e Líderes de Ministério: status 'pending' (aguardam aprovação no painel)
+    const isBaseLeaderApproved = 
+      chosenRole === 'lider_base' && 
+      (password === 'Hangout#' || 
+       trimmedName.toLowerCase().includes('eduardo piccini') || 
+       trimmedName.toLowerCase().includes('nicole stark'));
 
-    const status = isPreApproved ? 'approved' : 'pending';
+    const status = isBaseLeaderApproved ? 'approved' : 'pending';
 
     // 1. Cria usuário autenticado no Supabase com email_confirm: true para liberar login imediato
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
@@ -45,8 +50,9 @@ export async function POST(req: NextRequest) {
       email_confirm: true,
       user_metadata: {
         full_name: trimmedName,
-        role,
+        role: chosenRole,
         team: chosenTeam,
+        ministry: ministry || null,
         status
       }
     });
@@ -54,21 +60,30 @@ export async function POST(req: NextRequest) {
     let userId = authData?.user?.id;
 
     if (authError) {
-      // Se já existe no auth, tenta buscar o perfil existente para atualizar senha/perfil
+      // Se já existe no auth, atualiza a senha e metadata
       if (authError.message.toLowerCase().includes('already') || authError.message.toLowerCase().includes('registered')) {
         const { data: existingProfiles } = await supabaseAdmin
           .from('profiles')
-          .select('id, email')
+          .select('id, email, status, role')
           .ilike('full_name', trimmedName)
           .limit(1);
 
         if (existingProfiles && existingProfiles.length > 0 && existingProfiles[0].id) {
           const targetId = existingProfiles[0].id;
           userId = targetId;
-          // Atualiza a senha no auth
+          
+          // Mantém aprovado se já era aprovado
+          const finalStatus = existingProfiles[0].status === 'approved' ? 'approved' : status;
+
           await supabaseAdmin.auth.admin.updateUserById(targetId, {
             password,
-            user_metadata: { full_name: trimmedName, role, team: chosenTeam, status }
+            user_metadata: { 
+              full_name: trimmedName, 
+              role: chosenRole, 
+              team: chosenTeam, 
+              ministry: ministry || null,
+              status: finalStatus 
+            }
           });
         } else {
           return NextResponse.json({ 
@@ -91,68 +106,49 @@ export async function POST(req: NextRequest) {
         id: userId,
         full_name: trimmedName,
         email: cleanEmail,
-        role,
+        role: chosenRole,
         team: chosenTeam,
+        ministry: ministry || null,
         status,
         is_active: true,
         updated_at: new Date().toISOString()
       });
 
     if (profileError) {
-      console.error('Erro ao gravar perfil:', profileError);
+      console.error('Erro ao salvar profile:', profileError);
+      return NextResponse.json({ error: profileError.message }, { status: 500 });
     }
 
-    // 3. Se for voluntário, registra também na tabela de voluntários do Hangout
-    if (role === 'volunteer') {
-      try {
-        await supabaseAdmin.from('volunteers').upsert({
+    // 3. Se for voluntário, registra também na base de voluntários
+    if (chosenRole === 'volunteer') {
+      const { data: existingVol } = await supabaseAdmin
+        .from('volunteers')
+        .select('id')
+        .ilike('full_name', trimmedName)
+        .limit(1);
+
+      if (!existingVol || existingVol.length === 0) {
+        await supabaseAdmin.from('volunteers').insert([{
           full_name: trimmedName,
-          email: cleanEmail,
           team: chosenTeam,
-          status: 'active',
+          ministry: ministry || 'Hangout',
+          ministries: [ministry || 'Hangout'],
           profile_id: userId,
-          created_at: new Date().toISOString()
-        }, { onConflict: 'full_name' });
-      } catch (volErr) {
-        console.warn('Nota: Voluntário já indexado ou erro leve:', volErr);
-      }
-    }
-
-    // 4. Se for Líder de Time ou Líder Base não aprovado de antemão:
-    // Dispara notificação por e-mail para Eduardo Piccini (eduardopiccinimartins@gmail.com)
-    if (status === 'pending') {
-      try {
-        const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://hangoutt-pink.vercel.app';
-        await fetch(`${baseUrl}/api/notify-approval`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            profileId: userId,
-            fullName: trimmedName,
-            role,
-            team: chosenTeam
-          })
-        });
-      } catch (notifyErr) {
-        console.warn('Erro ao chamar notify-approval:', notifyErr);
+          status: 'active'
+        }]);
       }
     }
 
     return NextResponse.json({
       success: true,
-      userId,
-      email: cleanEmail,
-      fullName: trimmedName,
-      role,
-      team: chosenTeam,
       status,
-      message: status === 'approved'
-        ? 'Acesso liberado com sucesso! Entrando no sistema...'
-        : 'Cadastro enviado com sucesso! Uma notificação de aprovação foi enviada para o e-mail do Líder Base (Eduardo Piccini). Assim que aprovado, seu acesso com nome e senha estará ativo.'
+      userId,
+      message: status === 'approved' 
+        ? 'Cadastro de Líder Base ativado com sucesso!' 
+        : 'Cadastro realizado com sucesso! Aguarde a aprovação do Líder Base.'
     });
-
   } catch (err: any) {
-    console.error('Erro no cadastro:', err);
-    return NextResponse.json({ error: err.message || 'Erro inesperado no servidor.' }, { status: 500 });
+    console.error('Erro inesperado na rota de cadastro:', err);
+    return NextResponse.json({ error: err.message || 'Erro inesperado ao cadastrar.' }, { status: 500 });
   }
 }

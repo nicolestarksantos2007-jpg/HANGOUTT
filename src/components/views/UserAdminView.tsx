@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { useHangout } from '@/context/HangoutContext';
 import { UserProfile, UserRole, UserStatus, OFFICIAL_BASE_LEADERS } from '@/types/hangout';
 import { 
   ShieldCheck, 
@@ -15,25 +16,32 @@ import {
   RefreshCw, 
   AlertCircle,
   Layers,
-  MailCheck,
-  UserCheck,
+  Building2,
   Crown,
   Trash2,
   AlertTriangle,
-  Loader2
+  Loader2,
+  UserCheck,
+  Edit2
 } from 'lucide-react';
 
 const TEAMS = ['Time 1', 'Time 2', 'Time 3', 'Time 4'];
 
 export const UserAdminView: React.FC = () => {
-  const { getAllProfiles, updateUserStatus, profile } = useAuth();
+  const { getAllProfiles, profile } = useAuth();
+  const { ministries, volunteers, refreshData: refreshHangout } = useHangout();
+
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [userToDelete, setUserToDelete] = useState<UserProfile | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  
+  // Filters
+  const [activeSection, setActiveSection] = useState<'pending' | 'users' | 'teams' | 'ministries'>('pending');
   const [searchTerm, setSearchTerm] = useState('');
+  const [roleFilter, setRoleFilter] = useState<string>('all');
   const [teamFilter, setTeamFilter] = useState('all');
   const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
@@ -56,17 +64,28 @@ export const UserAdminView: React.FC = () => {
   const handleUpdateStatus = async (userProfileId: string, status: UserStatus, name: string) => {
     try {
       setProcessingId(userProfileId);
-      const ok = await updateUserStatus(userProfileId, status);
-      if (ok) {
+      const res = await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          profileId: userProfileId,
+          currentUserId: profile?.id,
+          updates: { status }
+        })
+      });
+
+      if (res.ok) {
         setFeedback({
           message: status === 'approved' 
-            ? `Acesso concedido com sucesso para ${name}!` 
-            : `Acesso negado para ${name}.`,
+            ? `Acesso aprovado com sucesso para ${name}! O acesso permanecerá ativo.` 
+            : `Solicitação de acesso recusada para ${name}.`,
           type: 'success'
         });
         await loadProfiles();
+        await refreshHangout();
       } else {
-        setFeedback({ message: 'Falha ao atualizar status do usuário.', type: 'error' });
+        const data = await res.json();
+        setFeedback({ message: data.error || 'Falha ao atualizar status.', type: 'error' });
       }
     } catch (err) {
       setFeedback({ message: 'Erro ao processar solicitação.', type: 'error' });
@@ -76,33 +95,32 @@ export const UserAdminView: React.FC = () => {
     }
   };
 
-  const handleResendEmail = async (user: UserProfile) => {
+  const handleUpdateUserTeamOrRole = async (userProfileId: string, updates: Partial<UserProfile>) => {
     try {
-      setProcessingId(user.id);
-      const res = await fetch('/api/notify-approval', {
-        method: 'POST',
+      setUpdatingId(userProfileId);
+      const res = await fetch('/api/admin/users', {
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          profileId: user.id,
-          fullName: user.full_name,
-          role: user.role,
-          team: user.team
+          profileId: userProfileId,
+          currentUserId: profile?.id,
+          updates
         })
       });
 
       if (res.ok) {
-        setFeedback({
-          message: `E-mail de aprovação reenviado para eduardopiccinimartins@gmail.com!`,
-          type: 'success'
-        });
+        setFeedback({ message: 'Dados do membro atualizados com sucesso.', type: 'success' });
+        await loadProfiles();
+        await refreshHangout();
       } else {
-        setFeedback({ message: 'Erro ao reenviar e-mail de notificação.', type: 'error' });
+        const data = await res.json();
+        setFeedback({ message: data.error || 'Erro ao atualizar membro.', type: 'error' });
       }
     } catch (err) {
-      setFeedback({ message: 'Erro de conexão.', type: 'error' });
+      setFeedback({ message: 'Erro ao conectar com o servidor.', type: 'error' });
     } finally {
-      setProcessingId(null);
-      setTimeout(() => setFeedback(null), 4000);
+      setUpdatingId(null);
+      setTimeout(() => setFeedback(null), 3000);
     }
   };
 
@@ -120,507 +138,514 @@ export const UserAdminView: React.FC = () => {
       });
 
       const data = await res.json();
+
       if (res.ok) {
-        setFeedback({
-          message: data.message || `Membro ${userToDelete.full_name} excluído com sucesso do sistema.`,
-          type: 'success'
+        setFeedback({ 
+          message: data.message || `Membro ${userToDelete.full_name} removido com sucesso.`, 
+          type: 'success' 
         });
         setUserToDelete(null);
         await loadProfiles();
+        await refreshHangout();
       } else {
-        setFeedback({ message: data.error || 'Erro ao excluir membro.', type: 'error' });
+        setFeedback({ message: data.error || 'Erro ao excluir usuário.', type: 'error' });
       }
     } catch (err) {
-      setFeedback({ message: 'Erro de conexão ao excluir membro.', type: 'error' });
+      setFeedback({ message: 'Erro de conexão ao excluir.', type: 'error' });
     } finally {
       setIsDeleting(false);
       setTimeout(() => setFeedback(null), 4000);
     }
   };
 
-  const handleUpdateTeam = async (profileId: string, newTeam: string, userName: string) => {
-    if (!profile?.id) return;
-    try {
-      setUpdatingId(profileId);
-      const res = await fetch('/api/admin/users', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          profileId,
-          currentUserId: profile.id,
-          updates: { team: newTeam }
-        })
-      });
+  const pendingProfiles = profiles.filter(p => p.status === 'pending');
+  const approvedProfiles = profiles.filter(p => p.status === 'approved' || !p.status);
 
-      const data = await res.json();
-      if (res.ok) {
-        setFeedback({
-          message: newTeam === 'Sem Time' 
-            ? `${userName} foi desvinculado do time com sucesso.` 
-            : `Time de ${userName} alterado para ${newTeam}!`,
-          type: 'success'
-        });
-        await loadProfiles();
-      } else {
-        setFeedback({ message: data.error || 'Erro ao alterar composição de time.', type: 'error' });
-      }
-    } catch (err) {
-      setFeedback({ message: 'Erro de conexão ao alterar time.', type: 'error' });
-    } finally {
-      setUpdatingId(null);
-      setTimeout(() => setFeedback(null), 4000);
-    }
-  };
-
-  const pendingUsers = profiles.filter(p => p.status === 'pending');
-  const approvedUsers = profiles.filter(p => p.status === 'approved');
-
-  const filteredApproved = approvedUsers.filter(p => {
+  const filteredUsers = approvedProfiles.filter(p => {
     const matchesSearch = 
       p.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (p.email && p.email.toLowerCase().includes(searchTerm.toLowerCase()));
+
+    const matchesRole = roleFilter === 'all' || p.role === roleFilter;
     const matchesTeam = teamFilter === 'all' || p.team === teamFilter;
-    return matchesSearch && matchesTeam;
+
+    return matchesSearch && matchesRole && matchesTeam;
   });
 
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      {/* Cabeçalho */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-xl font-black text-slate-900 sm:text-2xl">
-              Painel de Liderança & Acessos
-            </h2>
-            <span className="rounded-full bg-purple-100 px-3 py-0.5 text-xs font-bold text-purple-800 border border-purple-200">
-              👑 Exclusivo Líder Base
+            <h2 className="text-xl font-black text-slate-900 sm:text-2xl">Painel de Liderança Base</h2>
+            <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-bold text-purple-800 border border-purple-200">
+              Acesso Exclusivo Líder Base
             </span>
           </div>
           <p className="text-xs text-slate-500">
-            Aprovação de Líderes de Time e gestão dos voluntários e líderes base oficiais
+            Aprovação de acessos, gerenciamento dos 4 times, ministérios e controle geral do sistema.
           </p>
         </div>
 
         <button
           onClick={loadProfiles}
           disabled={loading}
-          className="flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-50 transition-all"
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors shadow-xs active:scale-95"
         >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin text-blue-600' : ''}`} />
-          <span>Atualizar Lista</span>
+          <RefreshCw className={`h-3.5 w-3.5 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
+          <span>Atualizar Dados</span>
         </button>
       </div>
 
       {/* Alerta de Feedback */}
       {feedback && (
-        <div className={`flex items-center gap-2.5 rounded-2xl p-4 text-xs font-semibold ${
+        <div className={`flex items-center gap-2 rounded-2xl p-4 text-xs font-bold animate-in fade-in duration-200 ${
           feedback.type === 'success' 
             ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' 
             : 'bg-rose-50 text-rose-800 border border-rose-200'
         }`}>
-          {feedback.type === 'success' ? <UserCheck className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
+          {feedback.type === 'success' ? <UserCheck className="h-4 w-4 text-emerald-600" /> : <AlertCircle className="h-4 w-4 text-rose-600" />}
           <span>{feedback.message}</span>
         </div>
       )}
 
-      {/* 👑 SEÇÃO OFICIAL: OS LÍDERES BASE DO HANGOUT */}
-      <div className="rounded-3xl border border-purple-200 bg-gradient-to-br from-purple-50/50 via-white to-blue-50/40 p-5 sm:p-6 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-purple-100 pb-4">
-          <div>
-            <h3 className="text-base font-black text-purple-950 flex items-center gap-2">
-              <Crown className="h-5 w-5 text-purple-600" />
-              <span>Líderes Base Oficiais (Nomes Liberados)</span>
+      {/* Sub-Abas do Painel Administrativo */}
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-3 overflow-x-auto">
+        <button
+          onClick={() => setActiveSection('pending')}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all shrink-0 ${
+            activeSection === 'pending'
+              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <Clock className="h-4 w-4" />
+          <span>Aprovações Pendentes</span>
+          {pendingProfiles.length > 0 && (
+            <span className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
+              activeSection === 'pending' ? 'bg-white text-blue-700' : 'bg-amber-500 text-white'
+            }`}>
+              {pendingProfiles.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          onClick={() => setActiveSection('users')}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all shrink-0 ${
+            activeSection === 'users'
+              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <Users className="h-4 w-4" />
+          <span>Todos os Membros ({approvedProfiles.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveSection('teams')}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all shrink-0 ${
+            activeSection === 'teams'
+              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <Layers className="h-4 w-4" />
+          <span>Gestão dos 4 Times</span>
+        </button>
+
+        <button
+          onClick={() => setActiveSection('ministries')}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all shrink-0 ${
+            activeSection === 'ministries'
+              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <Building2 className="h-4 w-4" />
+          <span>Gestão dos Ministérios ({ministries.length})</span>
+        </button>
+      </div>
+
+      {/* SEÇÃO 1: APROVAÇÕES PENDENTES */}
+      {activeSection === 'pending' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <Clock className="h-4 w-4 text-amber-500" />
+              <span>Solicitações de Acesso Pendentes</span>
             </h3>
-            <p className="text-xs text-purple-700/80 mt-0.5">
-              Os 4 líderes com autoridade geral no Hangout. Notificações de aprovação são enviadas por e-mail.
-            </p>
+            <span className="text-xs text-slate-500">
+              Aprovação única: uma vez autorizado, o acesso fica permanente.
+            </span>
           </div>
-          <span className="rounded-full bg-purple-600 px-3 py-1 text-xs font-black text-white self-start sm:self-auto shadow-xs">
-            4 Líderes Base
-          </span>
-        </div>
 
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {OFFICIAL_BASE_LEADERS.map((leader) => {
-            const registeredUser = profiles.find(
-              p => p.full_name.toLowerCase() === leader.name.toLowerCase()
-            );
-
-            return (
-              <div 
-                key={leader.name}
-                className={`rounded-2xl border p-3.5 transition-all ${
-                  registeredUser 
-                    ? 'border-purple-300 bg-white shadow-xs' 
-                    : 'border-slate-200/80 bg-slate-50/60'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-black text-slate-900 text-xs sm:text-sm">{leader.name}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[9px] font-black ${
-                    registeredUser 
-                      ? 'bg-purple-100 text-purple-800 border border-purple-200' 
-                      : 'bg-slate-200 text-slate-600'
-                  }`}>
-                    {registeredUser ? 'Ativo no App' : 'Nome Liberado'}
-                  </span>
-                </div>
-                <p className="text-[10px] text-purple-600 font-medium mt-1">{leader.couple}</p>
-                {registeredUser?.email && (
-                  <p className="text-[10px] text-slate-400 mt-1 truncate">
-                    {registeredUser.email}
-                  </p>
-                )}
+          {loading ? (
+            <div className="py-12 text-center text-slate-400">
+              <Loader2 className="mx-auto h-8 w-8 animate-spin text-blue-600" />
+              <p className="mt-2 text-xs font-bold">Verificando solicitações...</p>
+            </div>
+          ) : pendingProfiles.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                <Check className="h-7 w-7" />
               </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Métricas do Painel */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-3xl border border-amber-200 bg-amber-50/60 p-4">
-          <div className="flex items-center justify-between text-amber-600">
-            <span className="text-xs font-bold uppercase">Pendentes</span>
-            <Clock className="h-4 w-4" />
-          </div>
-          <p className="mt-2 text-2xl font-black text-amber-900">{pendingUsers.length}</p>
-          <p className="text-[10px] text-amber-700 mt-0.5">Aguardando aprovação</p>
-        </div>
-
-        <div className="rounded-3xl border border-blue-200 bg-blue-50/60 p-4">
-          <div className="flex items-center justify-between text-blue-600">
-            <span className="text-xs font-bold uppercase">Voluntários</span>
-            <Users className="h-4 w-4" />
-          </div>
-          <p className="mt-2 text-2xl font-black text-blue-900">
-            {profiles.filter(p => p.role === 'volunteer').length}
-          </p>
-          <p className="text-[10px] text-blue-700 mt-0.5">Entrada liberada direta</p>
-        </div>
-
-        <div className="rounded-3xl border border-purple-200 bg-purple-50/60 p-4">
-          <div className="flex items-center justify-between text-purple-600">
-            <span className="text-xs font-bold uppercase">Líderes de Time</span>
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <p className="mt-2 text-2xl font-black text-purple-900">
-            {profiles.filter(p => p.role === 'lider_time' && p.status === 'approved').length}
-          </p>
-          <p className="text-[10px] text-purple-700 mt-0.5">Aprovados nos 4 times</p>
-        </div>
-
-        <div className="rounded-3xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold uppercase">Total Membros</span>
-            <ShieldCheck className="h-4 w-4" />
-          </div>
-          <p className="mt-2 text-2xl font-black text-slate-900">{profiles.length}</p>
-          <p className="text-[10px] text-slate-500 mt-0.5">Cadastrados no banco</p>
-        </div>
-      </div>
-
-      {/* SEÇÃO 1: SOLICITAÇÕES PENDENTES DE LÍDER DE TIME (APROVAÇÃO) */}
-      <div className="rounded-3xl border border-amber-200 bg-white p-5 sm:p-6 shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-          <div>
-            <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
-              <Clock className="h-5 w-5 text-amber-500" />
-              <span>Solicitações de Líderes Aguardando Aprovação</span>
-              {pendingUsers.length > 0 && (
-                <span className="rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-black text-white">
-                  {pendingUsers.length}
-                </span>
-              )}
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Você pode aprovar clicando no botão abaixo ou pelo link direto enviado ao seu e-mail.
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-4 space-y-3">
-          {pendingUsers.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center bg-slate-50/50">
-              <Check className="mx-auto h-8 w-8 text-emerald-500" />
-              <p className="mt-2 text-xs font-bold text-slate-700">Tudo em dia!</p>
-              <p className="text-[11px] text-slate-500">
-                Não há nenhum líder de time pendente de aprovação no momento.
+              <h4 className="mt-3 font-bold text-slate-900 text-base">Nenhuma solicitação pendente</h4>
+              <p className="mt-1 text-xs text-slate-500">
+                Todos os cadastros de voluntários, líderes de time e líderes de ministério foram analisados.
               </p>
             </div>
           ) : (
-            pendingUsers.map((user) => (
-              <div 
-                key={user.id} 
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-amber-200/80 bg-amber-50/30 p-4 transition-all hover:bg-amber-50/60"
-              >
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="font-bold text-slate-900 text-sm">{user.full_name}</h4>
-                    <span className="rounded-full px-2.5 py-0.5 text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200">
-                      ⚡ {user.role === 'lider_time' ? 'Líder de Time' : 'Líder Base'}
-                    </span>
-                    <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-blue-700 border border-blue-200">
-                      {user.team || 'Time 1'}
-                    </span>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {pendingProfiles.map((p) => {
+                const isProcessing = processingId === p.id;
+                const roleBadge = 
+                  p.role === 'lider_ministerio'
+                    ? { label: 'Líder de Ministério', color: 'bg-purple-100 text-purple-800 border-purple-200' }
+                    : p.role === 'lider_time'
+                    ? { label: 'Líder de Time', color: 'bg-amber-100 text-amber-800 border-amber-200' }
+                    : p.role === 'lider_base'
+                    ? { label: 'Líder Base', color: 'bg-yellow-100 text-yellow-800 border-yellow-200' }
+                    : { label: 'Voluntário', color: 'bg-blue-100 text-blue-800 border-blue-200' };
+
+                return (
+                  <div key={p.id} className="rounded-3xl border border-amber-200 bg-amber-50/30 p-5 shadow-xs flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${roleBadge.color}`}>
+                            {roleBadge.label}
+                          </span>
+                          <h4 className="font-bold text-slate-900 text-base mt-1.5">{p.full_name}</h4>
+                        </div>
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 font-bold text-xs">
+                          {p.full_name.substring(0, 2).toUpperCase()}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 space-y-1.5 text-xs text-slate-600 bg-white p-3 rounded-2xl border border-amber-100">
+                        {p.role === 'lider_ministerio' && (
+                          <p className="font-bold text-purple-700">
+                            Ministério que lidera: <span className="underline">{p.ministry || 'Não especificado'}</span>
+                          </p>
+                        )}
+                        {(p.role === 'lider_time' || p.role === 'volunteer') && (
+                          <p className="font-bold text-slate-800">
+                            Time solicitado: <span className="text-blue-700">{p.team || 'Time 1'}</span>
+                          </p>
+                        )}
+                        <p className="text-[11px] text-slate-400">
+                          Data da solicitação: {new Date(p.created_at).toLocaleDateString('pt-BR')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-amber-200/60 flex items-center gap-2">
+                      <button
+                        onClick={() => handleUpdateStatus(p.id, 'approved', p.full_name)}
+                        disabled={isProcessing}
+                        className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 shadow-sm transition-all active:scale-95 disabled:opacity-50"
+                      >
+                        {isProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                        <span>Aprovar Acesso</span>
+                      </button>
+
+                      <button
+                        onClick={() => handleUpdateStatus(p.id, 'rejected', p.full_name)}
+                        disabled={isProcessing}
+                        className="flex items-center justify-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition-colors disabled:opacity-50"
+                        title="Recusar cadastro"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        <span>Recusar</span>
+                      </button>
+                    </div>
                   </div>
-
-                  <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
-                    <span>Login: <strong>{user.full_name}</strong></span>
-                    <span>•</span>
-                    <span>Cadastrado em: {new Date(user.created_at).toLocaleDateString('pt-BR')}</span>
-                  </p>
-                </div>
-
-                {/* Ações do Líder Base */}
-                <div className="flex items-center gap-2 flex-wrap">
-                  <button
-                    onClick={() => handleResendEmail(user)}
-                    disabled={processingId === user.id}
-                    title="Reenviar e-mail com link de aprovação direta"
-                    className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 active:scale-95 disabled:opacity-50 transition-all"
-                  >
-                    <MailCheck className="h-3.5 w-3.5 text-blue-600" />
-                    <span>Reenviar E-mail</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleUpdateStatus(user.id, 'rejected', user.full_name)}
-                    disabled={processingId === user.id}
-                    className="flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 active:scale-95 disabled:opacity-50 transition-all"
-                  >
-                    <X className="h-4 w-4" />
-                    <span>Rejeitar</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleUpdateStatus(user.id, 'approved', user.full_name)}
-                    disabled={processingId === user.id}
-                    className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-emerald-600/30 hover:bg-emerald-700 active:scale-95 disabled:opacity-50 transition-all"
-                  >
-                    <Check className="h-4 w-4" />
-                    <span>Aprovar Acesso</span>
-                  </button>
-
-                  <button
-                    onClick={() => setUserToDelete(user)}
-                    disabled={processingId === user.id}
-                    title="Excluir cadastro permanentemente"
-                    className="flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-100 active:scale-95 disabled:opacity-50 transition-all"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Excluir</span>
-                  </button>
-                </div>
-              </div>
-            ))
+                );
+              })}
+            </div>
           )}
         </div>
-      </div>
+      )}
 
-      {/* SEÇÃO 2: MEMBROS APROVADOS (VOLUNTÁRIOS & LÍDERES DE TIME) */}
-      <div className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-4 border-b border-slate-100">
-          <div>
-            <h3 className="text-base font-black text-slate-900">
-              Membros & Lideranças Aprovadas ({filteredApproved.length})
-            </h3>
-            <p className="text-xs text-slate-500">
-              Visualização de todos os voluntários (acesso direto) e líderes de time ativos
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+      {/* SEÇÃO 2: TODOS OS MEMBROS */}
+      {activeSection === 'users' && (
+        <div className="space-y-4">
+          {/* Barra de Filtros */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between shadow-xs">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
               <input
                 type="text"
                 placeholder="Buscar por nome..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-48 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-3 text-xs font-medium text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-4 text-xs font-medium text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
               />
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <Layers className="h-4 w-4 text-slate-400" />
+            <div className="flex items-center gap-2">
+              <select
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:border-blue-500 focus:outline-none"
+              >
+                <option value="all">Todos os Papéis</option>
+                <option value="lider_base">Líder Base</option>
+                <option value="lider_time">Líder de Time</option>
+                <option value="lider_ministerio">Líder de Ministério</option>
+                <option value="volunteer">Voluntário</option>
+              </select>
+
               <select
                 value={teamFilter}
                 onChange={(e) => setTeamFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 focus:border-blue-500 focus:outline-none"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:border-blue-500 focus:outline-none"
               >
                 <option value="all">Todos os Times</option>
-                {TEAMS.map(t => (
+                {TEAMS.map((t) => (
                   <option key={t} value={t}>{t}</option>
                 ))}
               </select>
             </div>
           </div>
-        </div>
 
-        <div className="mt-4 divide-y divide-slate-100">
-          {filteredApproved.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-400">
-              Nenhum membro aprovado encontrado com os filtros selecionados.
-            </p>
-          ) : (
-            filteredApproved.map((u) => (
-              <div key={u.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-slate-900 text-xs sm:text-sm">{u.full_name}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      u.role === 'lider_base'
-                        ? 'bg-purple-100 text-purple-800'
-                        : u.role === 'lider_time'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-blue-50 text-blue-700'
-                    }`}>
-                      {u.role === 'lider_base' ? '👑 Líder Base' : u.role === 'lider_time' ? '⚡ Líder de Time' : '🛡️ Voluntário'}
-                    </span>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                      {u.team || 'Geral'}
+          {/* Tabela de Membros */}
+          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3.5">Nome do Membro</th>
+                    <th className="px-5 py-3.5">Papel no Sistema</th>
+                    <th className="px-5 py-3.5">Time / Ministério</th>
+                    <th className="px-5 py-3.5">Status de Acesso</th>
+                    <th className="px-5 py-3.5 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-slate-400">
+                        Nenhum membro encontrado com os filtros aplicados.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredUsers.map((u) => {
+                      const isSelf = u.id === profile?.id;
+                      const roleBadge = 
+                        u.role === 'lider_base'
+                          ? { label: 'Líder Base', color: 'bg-purple-100 text-purple-800' }
+                          : u.role === 'lider_time'
+                          ? { label: 'Líder de Time', color: 'bg-amber-100 text-amber-800' }
+                          : u.role === 'lider_ministerio'
+                          ? { label: 'Líder de Ministério', color: 'bg-purple-50 text-purple-700' }
+                          : { label: 'Voluntário', color: 'bg-blue-100 text-blue-800' };
+
+                      return (
+                        <tr key={u.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="px-5 py-3.5 font-bold text-slate-900">
+                            <div className="flex items-center gap-2">
+                              <span>{u.full_name}</span>
+                              {isSelf && (
+                                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[9px] font-bold text-blue-700 border border-blue-200">
+                                  Você
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="px-5 py-3.5">
+                            <span className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${roleBadge.color}`}>
+                              {roleBadge.label}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-3.5 text-slate-600 font-medium">
+                            {u.role === 'lider_ministerio' ? (
+                              <span className="font-bold text-purple-700">{u.ministry || 'Ministério'}</span>
+                            ) : (
+                              <select
+                                value={u.team || 'Time 1'}
+                                onChange={(e) => handleUpdateUserTeamOrRole(u.id, { team: e.target.value })}
+                                disabled={isSelf || updatingId === u.id}
+                                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
+                              >
+                                {TEAMS.map((t) => (
+                                  <option key={t} value={t}>{t}</option>
+                                ))}
+                              </select>
+                            )}
+                          </td>
+
+                          <td className="px-5 py-3.5">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                              Aprovado / Ativo
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-3.5 text-right">
+                            {!isSelf && (
+                              <button
+                                onClick={() => setUserToDelete(u)}
+                                className="rounded-xl p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                                title="Remover usuário"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SEÇÃO 3: GESTÃO DOS 4 TIMES */}
+      {activeSection === 'teams' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <Layers className="h-4 w-4 text-blue-600" />
+              <span>Estrutura dos 4 Times do Hangout</span>
+            </h3>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {TEAMS.map((teamName) => {
+              const teamVolunteers = volunteers.filter(v => v.team === teamName);
+              const teamLeaders = approvedProfiles.filter(p => p.role === 'lider_time' && p.team === teamName);
+
+              return (
+                <div key={teamName} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-black text-slate-900 text-base">{teamName}</h4>
+                    <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-black text-blue-700">
+                      {teamVolunteers.length} membros
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Login com nome: <span className="font-semibold text-slate-600">{u.full_name}</span>
-                  </p>
-                </div>
 
-                <div className="flex items-center gap-2 flex-wrap justify-end">
-                  {/* Gestão do Time / Desvincular do Time */}
-                  {u.role !== 'lider_base' && (
-                    <div className="flex items-center gap-1">
-                      <select
-                        value={u.team || 'Sem Time'}
-                        disabled={updatingId === u.id}
-                        onChange={(e) => handleUpdateTeam(u.id, e.target.value, u.full_name)}
-                        className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 focus:border-blue-500 focus:outline-none"
-                        title="Alterar time ou desvincular do time"
-                      >
-                        <option value="Time 1">Time 1</option>
-                        <option value="Time 2">Time 2</option>
-                        <option value="Time 3">Time 3</option>
-                        <option value="Time 4">Time 4</option>
-                        <option value="Sem Time">Sem Time (Desvincular)</option>
-                      </select>
+                  <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-xs">
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Liderança do Time</span>
+                      {teamLeaders.length === 0 ? (
+                        <p className="text-slate-400 italic text-[11px] mt-0.5">Nenhum líder atribuído</p>
+                      ) : (
+                        <div className="mt-1 space-y-1">
+                          {teamLeaders.map(l => (
+                            <p key={l.id} className="font-bold text-slate-800 flex items-center gap-1.5">
+                              <span className="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                              {l.full_name}
+                            </p>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  )}
 
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
-                    Aprovado
-                  </span>
-
-                  {u.role !== 'lider_base' && (
-                    <button
-                      onClick={() => handleUpdateStatus(u.id, 'pending', u.full_name)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
-                      title="Pausar / Mudar para pendente"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  )}
-
-                  {/* Exclusão com confirmação para Líder Base */}
-                  {u.role !== 'lider_base' && u.id !== profile?.id && (
-                    <button
-                      onClick={() => setUserToDelete(u)}
-                      disabled={isDeleting || processingId === u.id}
-                      className="flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50/60 px-2.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-100 active:scale-95 transition-all"
-                      title={`Remover ${u.full_name} do sistema`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Excluir</span>
-                    </button>
-                  )}
+                    <div className="pt-2">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Voluntários</span>
+                      <p className="text-slate-600 font-semibold text-xs mt-0.5">
+                        {teamVolunteers.length} voluntários cadastrados
+                      </p>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            ))
-          )}
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Modal de Confirmação de Exclusão de Membro */}
+      {/* SEÇÃO 4: GESTÃO DOS MINISTÉRIOS */}
+      {activeSection === 'ministries' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-purple-600" />
+              <span>10 Ministérios Oficiais do Hangout</span>
+            </h3>
+            <span className="text-xs text-slate-500">
+              Líderes de ministério têm acesso exclusivo para gerenciar seus voluntários.
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {ministries.map((min) => {
+              const ministryVols = volunteers.filter(v => v.ministry === min.name || v.ministries?.includes(min.name));
+              const ministryLeaders = approvedProfiles.filter(p => p.role === 'lider_ministerio' && p.ministry === min.name);
+
+              return (
+                <div key={min.id} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="h-3 w-3 rounded-full" style={{ backgroundColor: min.color_hex || '#2563EB' }} />
+                      <h4 className="font-black text-slate-900 text-base">{min.name}</h4>
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-black text-slate-700">
+                      {ministryVols.length} voluntários
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-500 mt-1 line-clamp-2">{min.description}</p>
+
+                  <div className="mt-4 border-t border-slate-100 pt-3 space-y-1.5 text-xs">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Liderança do Ministério</span>
+                    {ministryLeaders.length === 0 ? (
+                      <p className="text-slate-400 italic text-[11px]">Nenhum líder registrado</p>
+                    ) : (
+                      <div className="space-y-1">
+                        {ministryLeaders.map(l => (
+                          <p key={l.id} className="font-bold text-purple-700 flex items-center gap-1.5">
+                            <span className="h-1.5 w-1.5 rounded-full bg-purple-500"></span>
+                            {l.full_name}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmação de Exclusão */}
       {userToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-150">
-            <div className="bg-gradient-to-r from-rose-600 to-rose-700 p-5 text-white">
-              <div className="flex items-center gap-2.5">
-                <div className="rounded-xl bg-white/20 p-2">
-                  <AlertTriangle className="h-5 w-5 text-white" />
-                </div>
-                <div>
-                  <h3 className="text-base font-black">Confirmar Exclusão de Membro</h3>
-                  <p className="text-[11px] text-rose-100">Exclusão permanente e revogação de acesso</p>
-                </div>
-              </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 mb-4">
+              <AlertTriangle className="h-6 w-6" />
             </div>
 
-            <div className="p-6 space-y-4">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Você tem certeza que deseja remover permanentemente o membro{' '}
-                <strong className="text-slate-900">{userToDelete.full_name}</strong>?
-              </p>
+            <h3 className="font-black text-slate-900 text-lg">Confirmar Remoção de Membro</h3>
+            <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+              Tem certeza que deseja remover <strong>{userToDelete.full_name}</strong> do sistema? O acesso será revogado e os vínculos de voluntário serão removidos.
+            </p>
 
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-1.5">
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Nome:</span>
-                  <span className="font-bold text-slate-900">{userToDelete.full_name}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Função:</span>
-                  <span className="font-bold text-purple-700">
-                    {userToDelete.role === 'lider_time' 
-                      ? '⚡ Líder de Time' 
-                      : userToDelete.role === 'lider_base' 
-                      ? '👑 Líder Base' 
-                      : '🛡️ Voluntário'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Time:</span>
-                  <span className="font-bold text-blue-700">{userToDelete.team || 'Sem Time'}</span>
-                </div>
-                {userToDelete.email && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500 font-medium">E-mail:</span>
-                    <span className="font-semibold text-slate-700 truncate max-w-[200px]">{userToDelete.email}</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] text-amber-800 leading-snug">
-                ⚠️ <strong>Atenção:</strong> Esta ação excluirá os registros de voluntário e perfil, revogará o login no Hangout Dashboard e não poderá ser desfeita.
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  disabled={isDeleting}
-                  onClick={() => setUserToDelete(null)}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 active:scale-95 disabled:opacity-50"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={isDeleting}
-                  onClick={handleDeleteUser}
-                  className="flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-rose-600/30 hover:bg-rose-700 active:scale-95 disabled:opacity-50"
-                >
-                  {isDeleting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Excluindo...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Trash2 className="h-4 w-4" />
-                      <span>Sim, Excluir Membro</span>
-                    </>
-                  )}
-                </button>
-              </div>
+            <div className="mt-6 flex items-center justify-end gap-3">
+              <button
+                onClick={() => setUserToDelete(null)}
+                disabled={isDeleting}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleDeleteUser}
+                disabled={isDeleting}
+                className="flex items-center gap-1.5 rounded-xl bg-rose-600 px-5 py-2 text-xs font-bold text-white shadow-md shadow-rose-600/30 hover:bg-rose-700 disabled:opacity-50"
+              >
+                {isDeleting && <Loader2 className="h-3 w-3 animate-spin" />}
+                <span>Excluir Membro</span>
+              </button>
             </div>
           </div>
         </div>

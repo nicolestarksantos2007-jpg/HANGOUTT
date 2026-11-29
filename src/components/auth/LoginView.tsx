@@ -16,10 +16,25 @@ import {
   RefreshCw,
   Users,
   Sparkles,
-  Layers
+  Layers,
+  Building2,
+  Crown
 } from 'lucide-react';
 
 const TEAMS = ['Time 1', 'Time 2', 'Time 3', 'Time 4'];
+
+const MINISTRIES_LIST = [
+  'Hangout',
+  'Staff',
+  'Projeção',
+  'Stories',
+  'Fotos',
+  'Infra',
+  'Gestão',
+  'Profético',
+  'Músicos',
+  'Ministração'
+];
 
 export const LoginView: React.FC = () => {
   const { signIn, signUpUser, isPendingApproval, profile, signOut } = useAuth();
@@ -27,9 +42,13 @@ export const LoginView: React.FC = () => {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [identifier, setIdentifier] = useState(''); // Nome completo
   const [password, setPassword] = useState('');
+  
+  // Signup State
   const [fullName, setFullName] = useState('');
+  const [signupPassword, setSignupPassword] = useState('');
   const [role, setRole] = useState<UserRole>('volunteer');
   const [team, setTeam] = useState<string>('Time 1');
+  const [ministry, setMinistry] = useState<string>('Hangout');
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -60,8 +79,15 @@ export const LoginView: React.FC = () => {
     setLoading(true);
 
     try {
-      const chosenTeam = role === 'lider_base' ? 'Liderança Base' : team;
-      const res = await signUpUser(fullName, password, role, chosenTeam);
+      const chosenTeam = role === 'lider_base' 
+        ? 'Liderança Base' 
+        : role === 'lider_ministerio'
+        ? 'Geral'
+        : team;
+
+      const chosenMinistry = role === 'lider_ministerio' ? ministry : undefined;
+
+      const res = await signUpUser(fullName, signupPassword, role, chosenTeam, undefined, chosenMinistry);
       
       if (res.error) {
         setErrorMsg(res.error);
@@ -81,10 +107,10 @@ export const LoginView: React.FC = () => {
     }
   };
 
-  // Se o usuário logou mas sua conta ainda aguarda aprovação (Líder de Time)
+  // Se o usuário logou mas sua conta ainda aguarda aprovação pelo Líder Base
   if (isPendingApproval) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#071324] p-4 sm:p-6 text-white">
+      <div className="flex min-h-screen items-center justify-center bg-[#071324] p-4 sm:p-6 text-white selection:bg-blue-600 selection:text-white">
         <div className="w-full max-w-md rounded-3xl border border-white/10 bg-white/5 p-6 sm:p-8 backdrop-blur-xl shadow-2xl">
           <div className="text-center">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30 shadow-lg shadow-amber-500/20">
@@ -99,32 +125,40 @@ export const LoginView: React.FC = () => {
               Conta em Análise
             </h2>
 
-            <p className="mt-2 text-xs text-slate-300 leading-relaxed">
-              Olá, <span className="font-bold text-white">{profile?.full_name || fullName}</span>! Seu cadastro foi recebido e aguarda liberação da Liderança Base.
+            <p className="mt-2 text-xs leading-relaxed text-slate-300">
+              Olá, <strong className="text-white font-bold">{profile?.full_name || 'Membro'}</strong>. O seu cadastro como{' '}
+              <strong className="text-amber-300">
+                {profile?.role === 'lider_ministerio' 
+                  ? `Líder de Ministério (${profile?.ministry || 'Ministério'})`
+                  : profile?.role === 'lider_time' 
+                  ? `Líder de Time (${profile?.team || 'Time'})`
+                  : `Voluntário (${profile?.team || 'Time'})`}
+              </strong>{' '}
+              foi enviado e está aguardando aprovação do Líder Base no painel administrativo.
             </p>
           </div>
 
-          <div className="mt-6 rounded-2xl border border-white/10 bg-black/40 p-4 text-xs text-slate-300 space-y-2">
-            <p>
-              Assim que sua solicitação for aprovada, você poderá entrar no sistema normalmente utilizando o seu <strong>Nome e Senha</strong>.
+          <div className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-4 text-center">
+            <p className="text-[11px] text-slate-400">
+              A aprovação é feita uma única vez. Assim que o líder base autorizar, seu acesso ficará liberado permanentemente.
             </p>
           </div>
 
           <div className="mt-6 space-y-3">
             <button
               onClick={() => window.location.reload()}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-xs font-bold text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 transition-all active:scale-95"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-xs font-bold text-white shadow-lg shadow-blue-600/30 transition-all hover:bg-blue-700 active:scale-95"
             >
               <RefreshCw className="h-4 w-4" />
-              <span>Verificar Acesso</span>
+              <span>Verificar Aprovação Agora</span>
             </button>
 
             <button
               onClick={() => signOut()}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 py-3 text-xs font-bold text-slate-300 hover:bg-white/10 hover:text-white transition-all"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-transparent py-3 text-xs font-bold text-slate-400 transition-colors hover:bg-white/5 hover:text-white"
             >
               <LogOut className="h-4 w-4" />
-              <span>Voltar / Entrar com Outro Nome</span>
+              <span>Sair / Entrar com Outro Nome</span>
             </button>
           </div>
         </div>
@@ -134,31 +168,29 @@ export const LoginView: React.FC = () => {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#071324] p-4 sm:p-6 text-white selection:bg-blue-600 selection:text-white">
-      <div className="w-full max-w-lg">
-        {/* Brand Header */}
-        <div className="mb-8 text-center">
-          <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-700 to-blue-500 shadow-xl shadow-blue-600/40">
-            <Flame className="h-8 w-8 text-white" />
+      <div className="w-full max-w-md">
+        {/* Identidade Visual Superior */}
+        <div className="text-center mb-6">
+          <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-700 to-blue-500 shadow-xl shadow-blue-600/40 mb-3">
+            <Flame className="h-7 w-7 text-white" />
           </div>
-          <h1 className="mt-3 text-2xl sm:text-3xl font-black tracking-tight text-white">
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase">
             HANGOUT
           </h1>
-          <p className="mt-1 text-xs text-blue-300 font-medium tracking-wide">
-            Gestão de Cultos & Vidas
+          <p className="text-xs text-blue-300 font-medium mt-0.5">
+            Outside & Ivales • Gestão de Cultos & Vidas
           </p>
         </div>
 
         {/* Card Principal */}
-        <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-6 sm:p-8 backdrop-blur-xl shadow-2xl">
-          {/* Seletor de Modo (Entrar vs Cadastrar) */}
-          <div className="flex rounded-2xl bg-black/40 p-1 mb-6 border border-white/10">
+        <div className="overflow-hidden rounded-3xl border border-white/10 bg-white/5 p-6 sm:p-8 backdrop-blur-xl shadow-2xl">
+          {/* Alternador Entrar / Cadastrar */}
+          <div className="grid grid-cols-2 gap-1 rounded-2xl bg-black/40 p-1 mb-5 border border-white/10">
             <button
               type="button"
               onClick={() => { setMode('signin'); setErrorMsg(null); setSuccessMsg(null); }}
-              className={`flex-1 rounded-xl py-2.5 text-xs font-bold transition-all ${
-                mode === 'signin'
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                  : 'text-slate-400 hover:text-white'
+              className={`rounded-xl py-2 text-xs font-bold transition-all ${
+                mode === 'signin' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
               }`}
             >
               Entrar
@@ -166,135 +198,171 @@ export const LoginView: React.FC = () => {
             <button
               type="button"
               onClick={() => { setMode('signup'); setErrorMsg(null); setSuccessMsg(null); }}
-              className={`flex-1 rounded-xl py-2.5 text-xs font-bold transition-all ${
-                mode === 'signup'
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                  : 'text-slate-400 hover:text-white'
+              className={`rounded-xl py-2 text-xs font-bold transition-all ${
+                mode === 'signup' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
               }`}
             >
-              Cadastrar
+              Cadastrar-se
             </button>
           </div>
 
           {/* Mensagens de Feedback */}
           {errorMsg && (
-            <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-300">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
+            <div className="mb-4 flex items-center gap-2 rounded-2xl bg-rose-500/10 border border-rose-500/30 p-3 text-xs text-rose-300">
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {successMsg && (
-            <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-300">
-              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
+            <div className="mb-4 flex items-center gap-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 p-3 text-xs text-emerald-300">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
               <span>{successMsg}</span>
             </div>
           )}
 
-          {/* MODO ENTRAR */}
-          {mode === 'signin' && (
+          {/* Formulário: ENTRAR */}
+          {mode === 'signin' ? (
             <form onSubmit={handleSignIn} className="space-y-4">
               <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                  Nome
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                  <User className="h-3.5 w-3.5 text-blue-400" />
+                  <span>Nome Completo</span>
                 </label>
-                <div className="relative mt-1.5">
-                  <User className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    required
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="Digite seu nome completo"
-                    className="w-full rounded-xl border border-white/10 bg-black/30 py-3 pl-10 pr-4 text-xs font-medium text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
+                <input
+                  type="text"
+                  required
+                  placeholder="Seu nome completo"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/40 px-3.5 py-3 text-sm font-semibold text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                />
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                  Senha
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                  <Lock className="h-3.5 w-3.5 text-blue-400" />
+                  <span>Senha</span>
                 </label>
-                <div className="relative mt-1.5">
-                  <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl border border-white/10 bg-black/30 py-3 pl-10 pr-4 text-xs font-medium text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
+                <input
+                  type="password"
+                  required
+                  placeholder="Sua senha"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/40 px-3.5 py-3 text-sm font-semibold text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-xs font-bold text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50"
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3.5 text-xs font-bold text-white shadow-lg shadow-blue-600/40 hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50"
               >
                 {loading ? 'Entrando...' : 'Entrar no Sistema'}
-                {!loading && <ArrowRight className="h-4 w-4" />}
+                <ArrowRight className="h-4 w-4" />
               </button>
             </form>
-          )}
-
-          {/* MODO CADASTRAR */}
-          {mode === 'signup' && (
+          ) : (
+            /* Formulário: CADASTRAR-SE */
             <form onSubmit={handleSignUp} className="space-y-4">
-              {/* 1. Escolha de Papel (Apenas os nomes limpos) */}
               <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 block mb-2">
-                  Papel
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                  <User className="h-3.5 w-3.5 text-blue-400" />
+                  <span>Nome Completo</span>
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  required
+                  placeholder="Seu nome completo"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/40 px-3.5 py-3 text-sm font-semibold text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                  <Lock className="h-3.5 w-3.5 text-blue-400" />
+                  <span>Senha</span>
+                </label>
+                <input
+                  type="password"
+                  required
+                  placeholder={role === 'lider_base' ? 'Senha do líder base (Hangout#)' : 'Crie sua senha de acesso'}
+                  value={signupPassword}
+                  onChange={(e) => setSignupPassword(e.target.value)}
+                  className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/40 px-3.5 py-3 text-sm font-semibold text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+
+              {/* Seletor de Perfil */}
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-1.5">
+                  <ShieldCheck className="h-3.5 w-3.5 text-blue-400" />
+                  <span>Perfil de Acesso</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => { setRole('volunteer'); }}
-                    className={`flex flex-col items-center justify-center rounded-2xl p-3 border text-center transition-all ${
+                    onClick={() => setRole('volunteer')}
+                    className={`rounded-xl py-2.5 px-2 text-xs font-bold transition-all text-left flex items-center gap-2 ${
                       role === 'volunteer'
-                        ? 'border-blue-500 bg-blue-600/20 text-white ring-2 ring-blue-500 shadow-md'
-                        : 'border-white/10 bg-black/30 text-slate-400 hover:text-white'
+                        ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
+                        : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
                     }`}
                   >
-                    <Users className="h-5 w-5 mb-1 text-blue-400" />
-                    <span className="text-xs font-bold">Voluntário</span>
+                    <Users className="h-4 w-4 shrink-0 text-blue-300" />
+                    <span>Voluntário</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => { setRole('lider_time'); }}
-                    className={`flex flex-col items-center justify-center rounded-2xl p-3 border text-center transition-all ${
+                    onClick={() => setRole('lider_time')}
+                    className={`rounded-xl py-2.5 px-2 text-xs font-bold transition-all text-left flex items-center gap-2 ${
                       role === 'lider_time'
-                        ? 'border-amber-500 bg-amber-500/20 text-white ring-2 ring-amber-500 shadow-md'
-                        : 'border-white/10 bg-black/30 text-slate-400 hover:text-white'
+                        ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
+                        : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
                     }`}
                   >
-                    <Sparkles className="h-5 w-5 mb-1 text-amber-400" />
-                    <span className="text-xs font-bold">Líder de Time</span>
+                    <Layers className="h-4 w-4 shrink-0 text-amber-300" />
+                    <span>Líder de Time</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => { setRole('lider_base'); }}
-                    className={`flex flex-col items-center justify-center rounded-2xl p-3 border text-center transition-all ${
-                      role === 'lider_base'
-                        ? 'border-purple-500 bg-purple-500/20 text-white ring-2 ring-purple-500 shadow-md'
-                        : 'border-white/10 bg-black/30 text-slate-400 hover:text-white'
+                    onClick={() => setRole('lider_ministerio')}
+                    className={`rounded-xl py-2.5 px-2 text-xs font-bold transition-all text-left flex items-center gap-2 ${
+                      role === 'lider_ministerio'
+                        ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
+                        : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
                     }`}
                   >
-                    <ShieldCheck className="h-5 w-5 mb-1 text-purple-400" />
-                    <span className="text-xs font-bold">Líder Base</span>
+                    <Building2 className="h-4 w-4 shrink-0 text-purple-300" />
+                    <span>Líder de Ministério</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRole('lider_base')}
+                    className={`rounded-xl py-2.5 px-2 text-xs font-bold transition-all text-left flex items-center gap-2 ${
+                      role === 'lider_base'
+                        ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
+                        : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    <Crown className="h-4 w-4 shrink-0 text-yellow-300" />
+                    <span>Líder Base</span>
                   </button>
                 </div>
               </div>
 
-              {/* 2. Seleção de Time (Apenas para Voluntário ou Líder de Time) */}
-              {role !== 'lider_base' && (
-                <div className="rounded-2xl border border-white/10 bg-black/30 p-3.5">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-2">
-                    <Layers className="h-4 w-4 text-blue-400" />
-                    <span>Time</span>
+              {/* Se for Voluntário ou Líder de Time -> Seleciona o Time (1, 2, 3 ou 4) */}
+              {(role === 'volunteer' || role === 'lider_time') && (
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-1.5">
+                    <Layers className="h-3.5 w-3.5 text-blue-400" />
+                    <span>Escolha o Time</span>
                   </label>
                   <div className="grid grid-cols-4 gap-2">
                     {TEAMS.map((t) => (
@@ -302,7 +370,7 @@ export const LoginView: React.FC = () => {
                         key={t}
                         type="button"
                         onClick={() => setTeam(t)}
-                        className={`rounded-xl py-2 px-2 text-xs font-bold transition-all ${
+                        className={`rounded-xl py-2 px-1 text-xs font-bold transition-all ${
                           team === t
                             ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
                             : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
@@ -315,50 +383,43 @@ export const LoginView: React.FC = () => {
                 </div>
               )}
 
-              {/* 3. Campo de Nome Completo */}
-              <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                  Nome Completo
-                </label>
-                <div className="relative mt-1.5">
-                  <User className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Digite seu nome completo"
-                    className="w-full rounded-xl border border-white/10 bg-black/30 py-3 pl-10 pr-4 text-xs font-medium text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
-                  />
+              {/* Se for Líder de Ministério -> Seleciona qual ministério lidera */}
+              {role === 'lider_ministerio' && (
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-1.5">
+                    <Building2 className="h-3.5 w-3.5 text-blue-400" />
+                    <span>Qual ministério você lidera?</span>
+                  </label>
+                  <select
+                    value={ministry}
+                    onChange={(e) => setMinistry(e.target.value)}
+                    className="w-full rounded-2xl border border-white/10 bg-[#0A192F] px-3.5 py-3 text-xs font-bold text-white focus:border-blue-500 focus:outline-none"
+                  >
+                    {MINISTRIES_LIST.map((m) => (
+                      <option key={m} value={m} className="bg-[#0A192F] text-white">
+                        {m}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              </div>
+              )}
 
-              {/* 4. Campo de Senha */}
-              <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                  Senha
-                </label>
-                <div className="relative mt-1.5">
-                  <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl border border-white/10 bg-black/30 py-3 pl-10 pr-4 text-xs font-medium text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
+              {/* Mensagem de orientação */}
+              <div className="rounded-2xl border border-white/5 bg-white/5 p-3 text-[11px] text-slate-400">
+                {role === 'lider_base' ? (
+                  <span>Líder Base possui acesso total. Use a senha oficial inicial: <strong>Hangout#</strong></span>
+                ) : (
+                  <span>O seu cadastro ficará com status <strong>pendente</strong> até ser aprovado pelo líder base no painel administrativo.</span>
+                )}
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-xs font-bold text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50"
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3.5 text-xs font-bold text-white shadow-lg shadow-blue-600/40 hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50"
               >
-                {loading ? 'Cadastrando...' : 'Cadastrar'}
-                {!loading && <ArrowRight className="h-4 w-4" />}
+                {loading ? 'Cadastrando...' : 'Solicitar Cadastro'}
+                <ArrowRight className="h-4 w-4" />
               </button>
             </form>
           )}

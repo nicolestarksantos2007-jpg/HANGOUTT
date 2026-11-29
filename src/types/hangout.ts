@@ -1,6 +1,7 @@
 export type UserRole = 
   | 'lider_base' 
   | 'lider_time' 
+  | 'lider_ministerio'
   | 'volunteer';
 
 export type UserStatus = 'pending' | 'approved' | 'rejected';
@@ -10,12 +11,15 @@ export type ServiceStatus = 'draft' | 'submitted' | 'in_review' | 'returned' | '
 export type HangoutPageKey = 
   | 'dashboard' 
   | 'services' 
-  | 'visitor_card' 
-  | 'ministries' 
   | 'volunteers' 
+  | 'visitors' 
+  | 'integration'
+  | 'user_admin'
+  // Chaves mantidas temporariamente para compatibilidade se necessário
+  | 'visitor_card'
+  | 'ministries' 
   | 'reports' 
-  | 'approvals'
-  | 'user_admin';
+  | 'approvals';
 
 export interface UserProfile {
   id: string;
@@ -24,10 +28,12 @@ export interface UserProfile {
   phone?: string;
   role: UserRole;
   team?: string; // 'Time 1' | 'Time 2' | 'Time 3' | 'Time 4' | 'Liderança Base'
+  ministry?: string; // Ministério que lidera (para lider_ministerio)
   status: UserStatus;
   is_active: boolean;
   avatar_url?: string;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface BaseLeaderInfo {
@@ -51,23 +57,27 @@ export interface Ministry {
   is_active: boolean;
   color_hex: string;
   volunteers_count?: number;
+  leader_name?: string;
   created_at: string;
 }
 
 export interface Volunteer {
   id: string;
   full_name: string;
+  name?: string; // alias para full_name
   cpf?: string;
   phone?: string;
   email?: string;
   status: 'active' | 'inactive';
-  team?: string;
-  profile_id?: string;
+  team?: string; // 'Time 1' | 'Time 2' | 'Time 3' | 'Time 4'
+  ministry?: string; // Ministério principal
   ministries: string[];
   roles?: string[];
+  profile_id?: string;
   times_served_month?: number;
   notes?: string;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface MinistryServingData {
@@ -82,16 +92,19 @@ export interface Service {
   service_date: string;
   service_name: string;
   service_time: string;
-  total_attendance: number;
-  total_visitors: number;
-  decisions_jesus: number;
+  preacher_name?: string; // Nome do pregador responsável pela ministração
+  members_attendance: number; // Quantidade de membros presentes
+  total_visitors: number; // Quantidade de visitantes
+  decisions_jesus: number; // Quantidade de decisões por Cristo
   reconciliations: number;
   baptism_decisions: number;
-  volunteers_served_count?: number;
+  volunteers_served_count: number; // Quantidade de voluntários que serviram
+  volunteers_served_ids?: string[]; // IDs dos voluntários selecionados
   ministry_breakdown?: MinistryBreakdown;
   serving_team?: string; // Ex: 'Time 1', 'Time 2' etc.
   notes?: string;
   status: ServiceStatus;
+  total_attendance?: number; // Compatibilidade legada
   submitted_by?: string;
   submitted_by_name?: string;
   submitted_at?: string;
@@ -100,6 +113,7 @@ export interface Service {
   reviewed_at?: string;
   return_reason?: string;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface ServiceParticipation {
@@ -121,13 +135,20 @@ export interface ServiceVisitor {
   full_name: string;
   age?: number;
   phone?: string;
-  visit_date: string;
+  visit_date: string; // Data da primeira visita
   accompanied: boolean; // false = sozinho, true = acompanhado
-  contact_volunteer_name?: string;
+  contact_volunteer_name?: string; // Quem recebeu ou acompanhou
   registered_by_volunteer_id?: string;
   registered_by_name?: string;
   interests?: string[];
   notes?: string;
+  // Indicadores de acompanhamento (Checkboxes)
+  contacted_by_integration?: boolean; // 1. Integração já entrou em contato?
+  participated_igrupo?: boolean;      // 2. Já participou de um IGrupo?
+  participated_outblend?: boolean;    // 3. Já participou do Outblend?
+  // Arquivamento
+  is_archived?: boolean;
+  archived_at?: string;
   created_at: string;
 }
 
@@ -140,6 +161,7 @@ export interface MonthlyMetricItem {
   baptisms: number;
   reconciliations: number;
   volunteers_served: number;
+  members: number;
 }
 
 export interface DashboardMetrics {
@@ -150,6 +172,7 @@ export interface DashboardMetrics {
   totalBaptismDecisions: number;
   totalServicesCount: number;
   totalAttendance: number;
+  totalMembersAttendance: number;
   distinctVolunteersServed: number;
   totalVolunteerParticipations: number;
   monthlyGrowth: {

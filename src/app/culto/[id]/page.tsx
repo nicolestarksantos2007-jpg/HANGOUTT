@@ -204,16 +204,16 @@ function SharedServiceContent() {
           </h2>
 
           <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
-            {/* 1. Presentes */}
+            {/* 1. Membros Presentes */}
             <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
               <div className="flex items-center justify-between text-slate-500">
-                <span className="text-[11px] font-bold uppercase">Presentes</span>
-                <Users className="h-4 w-4 text-blue-600" />
+                <span className="text-[11px] font-bold uppercase">Membros</span>
+                <Users className="h-4 w-4 text-emerald-600" />
               </div>
               <p className="mt-2 text-2xl font-black text-slate-900">
-                {service.total_attendance.toLocaleString('pt-BR')}
+                {(service.members_attendance ?? service.total_attendance ?? 0).toLocaleString('pt-BR')}
               </p>
-              <p className="mt-0.5 text-[10px] text-slate-400">Total no culto</p>
+              <p className="mt-0.5 text-[10px] text-slate-400">Membros presentes</p>
             </div>
 
             {/* 2. Visitantes */}

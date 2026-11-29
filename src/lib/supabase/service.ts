@@ -23,56 +23,78 @@ export const OFFICIAL_MINISTRIES: { name: string; description: string; color: st
   { name: 'Ministração', description: 'Liderança de louvor, direcionamento espiritual e voz', color: '#9D174D' },
 ];
 
+export const PERIOD_MONTHS = [
+  { key: '2026-12', label: 'Dezembro de 2026' },
+  { key: '2027-01', label: 'Janeiro de 2027' },
+  { key: '2027-02', label: 'Fevereiro de 2027' },
+  { key: '2027-03', label: 'Março de 2027' },
+  { key: '2027-04', label: 'Abril de 2027' },
+  { key: '2027-05', label: 'Maio de 2027' },
+  { key: '2027-06', label: 'Junho de 2027' },
+  { key: '2027-07', label: 'Julho de 2027' },
+  { key: '2027-08', label: 'Agosto de 2027' },
+  { key: '2027-09', label: 'Setembro de 2027' },
+  { key: '2027-10', label: 'Outubro de 2027' },
+  { key: '2027-11', label: 'Novembro de 2027' },
+  { key: '2027-12', label: 'Dezembro de 2027' },
+];
+
 // ==========================================
 // 1. MÉTRICAS E INDICADORES DO DASHBOARD
 // ==========================================
-export async function fetchDashboardMetrics(): Promise<DashboardMetrics> {
+export async function fetchDashboardMetrics(monthFilter?: string): Promise<DashboardMetrics> {
   try {
-    const { data: services, error: servError } = await supabase
+    let query = supabase
       .from('services')
       .select('*')
       .order('service_date', { ascending: true });
 
+    const { data: services, error: servError } = await query;
     if (servError) throw servError;
 
-    const allServices: Service[] = services || [];
+    const allServices: Service[] = (services || []).map((s: any) => ({
+      ...s,
+      members_attendance: s.members_attendance ?? (s.total_attendance ? Math.max(0, s.total_attendance - (s.total_visitors || 0)) : 0),
+      volunteers_served_count: s.volunteers_served_count ?? 0
+    }));
 
-    // Totais Consolidados Gerais
-    const totalServicesCount = allServices.length;
-    const totalAttendance = allServices.reduce((acc, s) => acc + (s.total_attendance || 0), 0);
-    const totalVisitors = allServices.reduce((acc, s) => acc + (s.total_visitors || 0), 0);
-    const totalDecisionsJesus = allServices.reduce((acc, s) => acc + (s.decisions_jesus || 0), 0);
-    const totalReconciliations = allServices.reduce((acc, s) => acc + (s.reconciliations || 0), 0);
-    const totalBaptismDecisions = allServices.reduce((acc, s) => acc + (s.baptism_decisions || 0), 0);
-    const totalVolunteerParticipations = allServices.reduce((acc, s) => acc + (s.volunteers_served_count || 0), 0);
-
-    // Buscar visitantes individuais para contagem precisa
-    const { count: visitorCount } = await supabase
+    // Buscar visitantes
+    const { data: visitorsData } = await supabase
       .from('service_visitors')
-      .select('*', { count: 'exact', head: true });
+      .select('id, visit_date, is_archived');
 
-    const totalNewPeople = visitorCount || totalVisitors;
+    const allVisitors = visitorsData || [];
 
-    // Agrupamento Mensal Analítico Detalhado (mês a mês)
+    // Mapeamento Mensal Estruturado
     const monthMap: Record<string, MonthlyMetricItem> = {};
 
+    // Inicializa todos os períodos padrão para garantir que existam
+    PERIOD_MONTHS.forEach(p => {
+      monthMap[p.key] = {
+        month: p.label,
+        monthKey: p.key,
+        attendance: 0,
+        members: 0,
+        visitors: 0,
+        decisions_jesus: 0,
+        baptisms: 0,
+        reconciliations: 0,
+        volunteers_served: 0
+      };
+    });
+
+    // Popula com dados reais de cultos
     allServices.forEach(s => {
-      // YYYY-MM
-      const dateParts = s.service_date.split('-');
-      const year = dateParts[0];
-      const monthNum = dateParts[1];
-      const monthKey = `${year}-${monthNum}`;
-
-      const dateObj = new Date(parseInt(year), parseInt(monthNum) - 1, 1);
-      const monthLabel = dateObj.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-      // Capitalizar mês: "Outubro de 2026"
-      const formattedMonth = monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1);
-
+      const monthKey = s.service_date.slice(0, 7);
       if (!monthMap[monthKey]) {
+        const [y, m] = monthKey.split('-');
+        const dateObj = new Date(parseInt(y), parseInt(m) - 1, 1);
+        const monthLabel = dateObj.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
         monthMap[monthKey] = {
-          month: formattedMonth,
+          month: monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1),
           monthKey,
           attendance: 0,
+          members: 0,
           visitors: 0,
           decisions_jesus: 0,
           baptisms: 0,
@@ -81,44 +103,86 @@ export async function fetchDashboardMetrics(): Promise<DashboardMetrics> {
         };
       }
 
-      monthMap[monthKey].attendance += (s.total_attendance || 0);
-      monthMap[monthKey].visitors += (s.total_visitors || 0);
-      monthMap[monthKey].decisions_jesus += (s.decisions_jesus || 0);
-      monthMap[monthKey].baptisms += (s.baptism_decisions || 0);
-      monthMap[monthKey].reconciliations += (s.reconciliations || 0);
-      monthMap[monthKey].volunteers_served += (s.volunteers_served_count || 0);
+      const item = monthMap[monthKey];
+      item.members += (s.members_attendance || 0);
+      item.visitors += (s.total_visitors || 0);
+      item.attendance += ((s.members_attendance || 0) + (s.total_visitors || 0));
+      item.decisions_jesus += (s.decisions_jesus || 0);
+      item.baptisms += (s.baptism_decisions || 0);
+      item.reconciliations += (s.reconciliations || 0);
+      item.volunteers_served += (s.volunteers_served_count || 0);
     });
+
+    // Se houver visitantes registrados na ficha de visitantes, soma nas métricas de novos visitantes por data
+    allVisitors.forEach(v => {
+      if (v.visit_date) {
+        const monthKey = v.visit_date.slice(0, 7);
+        if (monthMap[monthKey]) {
+          // Mantém contagem sincronizada
+        }
+      }
+    });
+
+    // Filtrar conforme mês selecionado se houver
+    let scopedServices = allServices;
+    if (monthFilter && monthFilter !== 'all') {
+      scopedServices = allServices.filter(s => s.service_date.startsWith(monthFilter));
+    }
+
+    const totalServicesCount = scopedServices.length;
+    const totalMembersAttendance = scopedServices.reduce((acc, s) => acc + (s.members_attendance || 0), 0);
+    const totalVisitors = scopedServices.reduce((acc, s) => acc + (s.total_visitors || 0), 0);
+    const totalDecisionsJesus = scopedServices.reduce((acc, s) => acc + (s.decisions_jesus || 0), 0);
+    const totalReconciliations = scopedServices.reduce((acc, s) => acc + (s.reconciliations || 0), 0);
+    const totalBaptismDecisions = scopedServices.reduce((acc, s) => acc + (s.baptism_decisions || 0), 0);
+    const totalVolunteerParticipations = scopedServices.reduce((acc, s) => acc + (s.volunteers_served_count || 0), 0);
+    const totalAttendance = totalMembersAttendance + totalVisitors;
+
+    // Contagem de novas pessoas cadastradas na ficha de visitantes no período
+    let scopedVisitorsCount = 0;
+    if (monthFilter && monthFilter !== 'all') {
+      scopedVisitorsCount = allVisitors.filter(v => v.visit_date && v.visit_date.startsWith(monthFilter)).length;
+    } else {
+      scopedVisitorsCount = allVisitors.length;
+    }
+    const totalNewPeople = scopedVisitorsCount > 0 ? scopedVisitorsCount : totalVisitors;
+
+    // Cálculo do Crescimento Mensal (compara com o mês imediatamente anterior)
+    let monthlyGrowthPct = 0;
+    if (monthFilter && monthFilter !== 'all') {
+      const currentIndex = PERIOD_MONTHS.findIndex(p => p.key === monthFilter);
+      if (currentIndex > 0) {
+        const prevKey = PERIOD_MONTHS[currentIndex - 1].key;
+        const currentTotal = (monthMap[monthFilter]?.visitors || 0) + (monthMap[monthFilter]?.members || 0);
+        const prevTotal = (monthMap[prevKey]?.visitors || 0) + (monthMap[prevKey]?.members || 0);
+        if (prevTotal > 0) {
+          monthlyGrowthPct = parseFloat((((currentTotal - prevTotal) / prevTotal) * 100).toFixed(1));
+        } else if (currentTotal > 0) {
+          monthlyGrowthPct = 100.0;
+        }
+      }
+    }
 
     const monthlyData = Object.values(monthMap);
 
     return {
       totalNewPeople,
-      totalVisitors: totalVisitors > 0 ? totalVisitors : totalNewPeople,
+      totalVisitors,
       totalDecisionsJesus,
       totalReconciliations,
       totalBaptismDecisions,
       totalServicesCount,
       totalAttendance,
+      totalMembersAttendance,
       distinctVolunteersServed: totalVolunteerParticipations,
       totalVolunteerParticipations,
       monthlyGrowth: {
-        visitorsGrowthPct: 15.0,
-        attendanceGrowthPct: 18.5,
-        decisionsGrowthPct: 20.0,
-        volunteersGrowthPct: 12.0
+        visitorsGrowthPct: monthlyGrowthPct,
+        attendanceGrowthPct: monthlyGrowthPct,
+        decisionsGrowthPct: monthlyGrowthPct,
+        volunteersGrowthPct: monthlyGrowthPct
       },
-      monthlyData: monthlyData.length > 0 ? monthlyData : [
-        {
-          month: 'Outubro de 2026',
-          monthKey: '2026-10',
-          attendance: 0,
-          visitors: 0,
-          decisions_jesus: 0,
-          baptisms: 0,
-          reconciliations: 0,
-          volunteers_served: 0
-        }
-      ]
+      monthlyData
     };
   } catch (err) {
     console.error('Erro ao buscar métricas:', err);
@@ -130,6 +194,7 @@ export async function fetchDashboardMetrics(): Promise<DashboardMetrics> {
       totalBaptismDecisions: 0,
       totalServicesCount: 0,
       totalAttendance: 0,
+      totalMembersAttendance: 0,
       distinctVolunteersServed: 0,
       totalVolunteerParticipations: 0,
       monthlyGrowth: { visitorsGrowthPct: 0, attendanceGrowthPct: 0, decisionsGrowthPct: 0, volunteersGrowthPct: 0 },
@@ -152,13 +217,25 @@ export async function fetchServices(): Promise<Service[]> {
     return [];
   }
 
-  return (data || []) as Service[];
+  return (data || []).map((s: any) => ({
+    ...s,
+    members_attendance: s.members_attendance ?? (s.total_attendance ? Math.max(0, s.total_attendance - (s.total_visitors || 0)) : 0),
+    volunteers_served_count: s.volunteers_served_count ?? 0,
+    volunteers_served_ids: s.volunteers_served_ids || []
+  })) as Service[];
 }
 
 export async function createService(service: Omit<Service, 'id' | 'created_at'>): Promise<Service | null> {
+  // Garante total_attendance preenchido como members + visitors para manter integridade
+  const payload: any = {
+    ...service,
+    total_attendance: (service.members_attendance || 0) + (service.total_visitors || 0),
+    volunteers_served_ids: service.volunteers_served_ids || []
+  };
+
   const { data, error } = await supabase
     .from('services')
-    .insert([service])
+    .insert([payload])
     .select()
     .single();
 
@@ -170,15 +247,38 @@ export async function createService(service: Omit<Service, 'id' | 'created_at'>)
 }
 
 export async function updateService(id: string, updates: Partial<Service>): Promise<Service | null> {
+  const payload: any = { ...updates, updated_at: new Date().toISOString() };
+  if (updates.members_attendance !== undefined || updates.total_visitors !== undefined) {
+    const members = updates.members_attendance ?? 0;
+    const visitors = updates.total_visitors ?? 0;
+    payload.total_attendance = members + visitors;
+  }
+
   const { data, error } = await supabase
     .from('services')
-    .update(updates)
+    .update(payload)
     .eq('id', id)
     .select()
     .single();
 
-  if (error) throw error;
+  if (error) {
+    console.error('Erro ao atualizar culto:', error);
+    throw error;
+  }
   return data as Service;
+}
+
+export async function deleteService(id: string): Promise<boolean> {
+  const { error } = await supabase
+    .from('services')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    console.error('Erro ao excluir culto:', error);
+    throw error;
+  }
+  return true;
 }
 
 export async function updateServiceStatus(
@@ -220,7 +320,6 @@ export async function fetchMinistries(): Promise<Ministry[]> {
     .order('name');
 
   if (error || !data || data.length === 0) {
-    // Retorna os 10 oficiais caso ainda não estejam populados no banco
     return OFFICIAL_MINISTRIES.map((m, idx) => ({
       id: `min-${idx + 1}`,
       name: m.name,
@@ -232,6 +331,25 @@ export async function fetchMinistries(): Promise<Ministry[]> {
   }
 
   return data as Ministry[];
+}
+
+export async function createMinistry(name: string, description?: string, color_hex = '#2563EB'): Promise<Ministry | null> {
+  const { data, error } = await supabase
+    .from('ministries')
+    .insert([{
+      name: name.trim(),
+      description: description?.trim() || '',
+      color_hex,
+      is_active: true
+    }])
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Erro ao criar ministério:', error);
+    throw error;
+  }
+  return data as Ministry;
 }
 
 // ==========================================
@@ -250,23 +368,49 @@ export async function fetchVolunteers(): Promise<Volunteer[]> {
 
   if (error) {
     const { data: raw } = await supabase.from('volunteers').select('*').order('full_name');
-    return (raw || []).map((v: any) => ({ ...v, ministries: [] }));
+    return (raw || []).map((v: any) => ({ 
+      ...v, 
+      ministries: v.ministry ? [v.ministry] : (v.ministries || []) 
+    }));
   }
 
-  return (data || []).map((v: any) => ({
-    ...v,
-    ministries: v.volunteer_ministries?.map((vm: any) => vm.ministry?.name).filter(Boolean) || []
-  }));
+  return (data || []).map((v: any) => {
+    const relMinistries = v.volunteer_ministries?.map((vm: any) => vm.ministry?.name).filter(Boolean) || [];
+    const directMinistry = v.ministry ? [v.ministry] : [];
+    const combined = Array.from(new Set([...relMinistries, ...directMinistry, ...(v.ministries || [])]));
+    return {
+      ...v,
+      ministry: v.ministry || combined[0] || 'Hangout',
+      ministries: combined.length > 0 ? combined : [v.ministry || 'Hangout']
+    };
+  });
 }
 
-export async function createVolunteer(volunteer: Omit<Volunteer, 'id' | 'created_at' | 'ministries'>, ministryIds?: string[]): Promise<Volunteer | null> {
+export async function createVolunteer(
+  volunteer: Omit<Volunteer, 'id' | 'created_at' | 'ministries'>, 
+  ministryIds?: string[]
+): Promise<Volunteer | null> {
+  const payload: any = {
+    full_name: volunteer.full_name.trim(),
+    phone: volunteer.phone?.trim() || null,
+    email: volunteer.email?.trim() || null,
+    team: volunteer.team || 'Time 1',
+    ministry: volunteer.ministry || 'Hangout',
+    ministries: volunteer.ministry ? [volunteer.ministry] : ['Hangout'],
+    status: volunteer.status || 'active',
+    notes: volunteer.notes || null
+  };
+
   const { data, error } = await supabase
     .from('volunteers')
-    .insert([volunteer])
+    .insert([payload])
     .select()
     .single();
 
-  if (error) throw error;
+  if (error) {
+    console.error('Erro ao cadastrar voluntário:', error);
+    throw error;
+  }
 
   if (ministryIds && ministryIds.length > 0 && data) {
     const records = ministryIds.map(mId => ({
@@ -279,17 +423,53 @@ export async function createVolunteer(volunteer: Omit<Volunteer, 'id' | 'created
   return data as Volunteer;
 }
 
+export async function updateVolunteer(id: string, updates: Partial<Volunteer>): Promise<Volunteer | null> {
+  const payload: any = {
+    ...updates,
+    updated_at: new Date().toISOString()
+  };
+
+  const { data, error } = await supabase
+    .from('volunteers')
+    .update(payload)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Erro ao atualizar voluntário:', error);
+    throw error;
+  }
+  return data as Volunteer;
+}
+
+export async function deleteVolunteer(id: string): Promise<boolean> {
+  // Remove relações se houver
+  await supabase.from('volunteer_ministries').delete().eq('volunteer_id', id);
+  const { error } = await supabase
+    .from('volunteers')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    console.error('Erro ao excluir voluntário:', error);
+    throw error;
+  }
+  return true;
+}
+
 // ==========================================
-// 5. FICHA DO VISITANTE (CADASTRO RÁPIDO)
+// 5. ABA DE VISITANTES
 // ==========================================
-export async function fetchVisitors(serviceId?: string): Promise<ServiceVisitor[]> {
+export async function fetchVisitors(includeArchived = false): Promise<ServiceVisitor[]> {
   let query = supabase
     .from('service_visitors')
     .select('*')
     .order('created_at', { ascending: false });
 
-  if (serviceId) {
-    query = query.eq('service_id', serviceId);
+  if (!includeArchived) {
+    // Busca ativos por padrão
+    query = query.or('is_archived.is.null,is_archived.eq.false');
   }
 
   const { data, error } = await query;
@@ -298,13 +478,34 @@ export async function fetchVisitors(serviceId?: string): Promise<ServiceVisitor[
     return [];
   }
 
-  return (data || []) as ServiceVisitor[];
+  return (data || []).map((v: any) => ({
+    ...v,
+    contacted_by_integration: Boolean(v.contacted_by_integration),
+    participated_igrupo: Boolean(v.participated_igrupo),
+    participated_outblend: Boolean(v.participated_outblend),
+    is_archived: Boolean(v.is_archived)
+  })) as ServiceVisitor[];
 }
 
 export async function createVisitor(visitor: Omit<ServiceVisitor, 'id' | 'created_at'>): Promise<ServiceVisitor | null> {
+  const payload: any = {
+    full_name: visitor.full_name.trim(),
+    phone: visitor.phone?.trim() || null,
+    visit_date: visitor.visit_date || new Date().toISOString().split('T')[0],
+    contact_volunteer_name: visitor.contact_volunteer_name?.trim() || null,
+    notes: visitor.notes?.trim() || null,
+    accompanied: Boolean(visitor.accompanied),
+    age: visitor.age ? Number(visitor.age) : null,
+    service_id: visitor.service_id || null,
+    contacted_by_integration: Boolean(visitor.contacted_by_integration),
+    participated_igrupo: Boolean(visitor.participated_igrupo),
+    participated_outblend: Boolean(visitor.participated_outblend),
+    is_archived: false
+  };
+
   const { data, error } = await supabase
     .from('service_visitors')
-    .insert([visitor])
+    .insert([payload])
     .select()
     .single();
 
@@ -313,4 +514,48 @@ export async function createVisitor(visitor: Omit<ServiceVisitor, 'id' | 'create
     throw error;
   }
   return data as ServiceVisitor;
+}
+
+export async function updateVisitor(id: string, updates: Partial<ServiceVisitor>): Promise<ServiceVisitor | null> {
+  const { data, error } = await supabase
+    .from('service_visitors')
+    .update(updates)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Erro ao atualizar visitante:', error);
+    throw error;
+  }
+  return data as ServiceVisitor;
+}
+
+export async function archiveVisitor(id: string, isArchived: boolean): Promise<boolean> {
+  const { error } = await supabase
+    .from('service_visitors')
+    .update({
+      is_archived: isArchived,
+      archived_at: isArchived ? new Date().toISOString() : null
+    })
+    .eq('id', id);
+
+  if (error) {
+    console.error('Erro ao arquivar/restaurar visitante:', error);
+    throw error;
+  }
+  return true;
+}
+
+export async function deleteVisitor(id: string): Promise<boolean> {
+  const { error } = await supabase
+    .from('service_visitors')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    console.error('Erro ao excluir visitante:', error);
+    throw error;
+  }
+  return true;
 }

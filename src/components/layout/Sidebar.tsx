@@ -42,36 +42,23 @@ const ALL_NAV_ITEMS: NavItem[] = [
     allowedRoles: ['lider_base', 'lider_time', 'volunteer']
   },
   { 
-    key: 'visitor_card', 
-    label: 'Ficha do Visitante', 
-    icon: ClipboardList, 
-    badge: 'Acolhimento',
-    allowedRoles: ['lider_base', 'lider_time', 'volunteer']
-  },
-  { 
     key: 'volunteers', 
     label: 'Voluntários', 
     icon: Users,
-    allowedRoles: ['lider_base', 'lider_time']
+    allowedRoles: ['lider_base', 'lider_time', 'lider_ministerio']
   },
   { 
-    key: 'ministries', 
-    label: 'Ministérios (10)', 
-    icon: Building2,
+    key: 'visitors', 
+    label: 'Visitantes', 
+    icon: ClipboardList, 
+    badge: 'Contatos',
     allowedRoles: ['lider_base', 'lider_time', 'volunteer']
   },
   { 
-    key: 'reports', 
-    label: 'Relatórios Mensais', 
-    icon: BarChart3,
-    allowedRoles: ['lider_base', 'lider_time']
-  },
-  { 
-    key: 'approvals', 
-    label: 'Aprovação de Cultos', 
-    icon: CheckSquare, 
-    badge: 'Líder',
-    allowedRoles: ['lider_base']
+    key: 'integration', 
+    label: 'Integração', 
+    icon: Sparkles,
+    allowedRoles: ['lider_base', 'lider_time', 'volunteer']
   },
   { 
     key: 'user_admin', 
@@ -109,6 +96,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       ? '👑 Líder Base' 
       : userRole === 'lider_time' 
       ? `⚡ Líder • ${profile?.team || 'Time'}` 
+      : userRole === 'lider_ministerio'
+      ? `🎯 Líder • ${profile?.ministry || 'Ministério'}`
       : `🛡️ Voluntário • ${profile?.team || 'Time'}`;
 
   return (

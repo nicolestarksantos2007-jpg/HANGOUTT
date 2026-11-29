@@ -12,11 +12,9 @@ import { HangoutPageKey } from '@/types/hangout';
 // Views Oficiais
 import { DashboardView } from '@/components/views/DashboardView';
 import { ServicesView } from '@/components/views/ServicesView';
-import { VisitorCardView } from '@/components/views/VisitorCardView';
-import { MinistriesView } from '@/components/views/MinistriesView';
+import { VisitorsView } from '@/components/views/VisitorsView';
 import { VolunteersView } from '@/components/views/VolunteersView';
-import { ReportsView } from '@/components/views/ReportsView';
-import { ApprovalsView } from '@/components/views/ApprovalsView';
+import { IntegrationView } from '@/components/views/IntegrationView';
 import { UserAdminView } from '@/components/views/UserAdminView';
 
 import { Flame, Loader2 } from 'lucide-react';
@@ -26,17 +24,24 @@ function DashboardContent() {
   const { session, user, profile, isLoading, isPendingApproval } = useAuth();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  // Set default tab and enforce strict route guards based on role
+  // Regras estritas de rotas por perfil de usuário
   useEffect(() => {
     if (!profile) return;
 
-    if (profile.role === 'volunteer') {
-      const allowedVolunteerTabs: HangoutPageKey[] = ['services', 'visitor_card', 'ministries'];
+    if (profile.role === 'lider_ministerio') {
+      // Líder de ministério acessa EXCLUSIVAMENTE a aba de voluntários do seu ministério
+      if (activeTab !== 'volunteers') {
+        setActiveTab('volunteers');
+      }
+    } else if (profile.role === 'volunteer') {
+      // Voluntários acessam: Dados do Culto, Visitantes, Integração
+      const allowedVolunteerTabs: HangoutPageKey[] = ['services', 'visitors', 'visitor_card', 'integration'];
       if (!allowedVolunteerTabs.includes(activeTab)) {
         setActiveTab('services');
       }
     } else if (profile.role === 'lider_time') {
-      const allowedLeaderTabs: HangoutPageKey[] = ['dashboard', 'services', 'visitor_card', 'volunteers', 'ministries', 'reports'];
+      // Líder de time acessa: Dashboard, Cultos, Voluntários (do time), Visitantes, Integração
+      const allowedLeaderTabs: HangoutPageKey[] = ['dashboard', 'services', 'volunteers', 'visitors', 'visitor_card', 'integration'];
       if (!allowedLeaderTabs.includes(activeTab)) {
         setActiveTab('dashboard');
       }
@@ -77,17 +82,15 @@ function DashboardContent() {
         <Topbar 
           onOpenSidebar={() => setIsSidebarOpen(true)}
           onOpenNewService={() => setActiveTab('services')}
-          onOpenVisitorCard={() => setActiveTab('visitor_card')}
+          onOpenVisitorCard={() => setActiveTab('visitors')}
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {activeTab === 'dashboard' && <DashboardView />}
           {activeTab === 'services' && <ServicesView />}
-          {activeTab === 'visitor_card' && <VisitorCardView />}
-          {activeTab === 'ministries' && <MinistriesView />}
-          {activeTab === 'volunteers' && <VolunteersView />}
-          {activeTab === 'reports' && <ReportsView />}
-          {activeTab === 'approvals' && <ApprovalsView />}
+          {(activeTab === 'visitors' || activeTab === 'visitor_card') && <VisitorsView />}
+          {(activeTab === 'volunteers' || activeTab === 'ministries') && <VolunteersView />}
+          {activeTab === 'integration' && <IntegrationView />}
           {activeTab === 'user_admin' && <UserAdminView />}
         </main>
 

@@ -117,6 +117,7 @@ export async function PATCH(req: NextRequest) {
     if (updates.team !== undefined) payload.team = updates.team;
     if (updates.role !== undefined) payload.role = updates.role;
     if (updates.status !== undefined) payload.status = updates.status;
+    if (updates.ministry !== undefined) payload.ministry = updates.ministry;
 
     const { data: updatedProfile, error: updateErr } = await supabaseAdmin
       .from('profiles')
@@ -129,12 +130,35 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: updateErr.message }, { status: 400 });
     }
 
-    // Se alterou time, sincroniza em public.volunteers
-    if (updates.team !== undefined) {
-      await supabaseAdmin
+    // Se aprovou ou alterou time/ministério, sincroniza em public.volunteers
+    if (updatedProfile.role === 'volunteer') {
+      const volPayload: any = {};
+      if (updates.team !== undefined) volPayload.team = updates.team;
+      if (updates.ministry !== undefined) {
+        volPayload.ministry = updates.ministry;
+        volPayload.ministries = [updates.ministry];
+      }
+
+      const { data: existingVol } = await supabaseAdmin
         .from('volunteers')
-        .update({ team: updates.team })
-        .or(`profile_id.eq.${profileId},full_name.eq."${targetProfile.full_name}"`);
+        .select('id')
+        .or(`profile_id.eq.${profileId},full_name.eq."${targetProfile.full_name}"`)
+        .limit(1);
+
+      if (existingVol && existingVol.length > 0) {
+        if (Object.keys(volPayload).length > 0) {
+          await supabaseAdmin.from('volunteers').update(volPayload).eq('id', existingVol[0].id);
+        }
+      } else if (updates.status === 'approved') {
+        await supabaseAdmin.from('volunteers').insert([{
+          full_name: targetProfile.full_name,
+          team: updatedProfile.team || 'Time 1',
+          ministry: updatedProfile.ministry || 'Hangout',
+          ministries: [updatedProfile.ministry || 'Hangout'],
+          profile_id: profileId,
+          status: 'active'
+        }]);
+      }
     }
 
     return NextResponse.json({

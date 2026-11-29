@@ -4,8 +4,8 @@ import React, { useState } from 'react';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { HangoutProvider, useHangout } from '@/context/HangoutContext';
 import { ServicesView } from '@/components/views/ServicesView';
-import { VisitorCardView } from '@/components/views/VisitorCardView';
-import { MinistriesView } from '@/components/views/MinistriesView';
+import { VisitorsView } from '@/components/views/VisitorsView';
+import { IntegrationView } from '@/components/views/IntegrationView';
 import { 
   Flame, 
   Calendar, 
@@ -19,7 +19,8 @@ import {
   CheckCircle2, 
   AlertCircle,
   Loader2,
-  Users
+  Users,
+  Sparkles
 } from 'lucide-react';
 
 const TEAMS = ['Time 1', 'Time 2', 'Time 3', 'Time 4'];
@@ -196,7 +197,7 @@ function VolunteerAuthForm() {
 
 function VolunteerPortalContent() {
   const { session, user, profile, isLoading, signOut } = useAuth();
-  const [activeTab, setActiveTab] = useState<'services' | 'visitor_card' | 'ministries'>('services');
+  const [activeTab, setActiveTab] = useState<'services' | 'visitors' | 'integration'>('services');
 
   if (isLoading) {
     return (
@@ -267,9 +268,9 @@ function VolunteerPortalContent() {
           </button>
 
           <button
-            onClick={() => setActiveTab('visitor_card')}
+            onClick={() => setActiveTab('visitors')}
             className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all shrink-0 ${
-              activeTab === 'visitor_card'
+              activeTab === 'visitors'
                 ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
                 : 'text-slate-600 hover:bg-slate-100'
             }`}
@@ -279,15 +280,15 @@ function VolunteerPortalContent() {
           </button>
 
           <button
-            onClick={() => setActiveTab('ministries')}
+            onClick={() => setActiveTab('integration')}
             className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all shrink-0 ${
-              activeTab === 'ministries'
+              activeTab === 'integration'
                 ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
                 : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            <Building2 className="h-4 w-4" />
-            <span>10 Ministérios</span>
+            <Sparkles className="h-4 w-4" />
+            <span>Integração</span>
           </button>
         </div>
       </header>
@@ -295,8 +296,8 @@ function VolunteerPortalContent() {
       {/* Área de Conteúdo */}
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
         {activeTab === 'services' && <ServicesView />}
-        {activeTab === 'visitor_card' && <VisitorCardView />}
-        {activeTab === 'ministries' && <MinistriesView />}
+        {activeTab === 'visitors' && <VisitorsView />}
+        {activeTab === 'integration' && <IntegrationView />}
       </main>
 
       {/* Footer Restrito */}

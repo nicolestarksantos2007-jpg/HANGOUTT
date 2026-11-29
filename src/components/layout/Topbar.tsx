@@ -13,14 +13,16 @@ interface TopbarProps {
 }
 
 const PAGE_TITLES: Record<HangoutPageKey, { title: string; subtitle: string }> = {
-  dashboard: { title: 'Dashboard Geral', subtitle: 'Métricas oficiais de cultos, presenças, decisões e voluntários' },
-  services: { title: 'Dados de Cultos', subtitle: 'Registros detalhados por data: presentes, visitantes, decisões e equipe' },
-  visitor_card: { title: 'Ficha do Visitante', subtitle: 'Preenchimento oficial para voluntários em serviço no Hangout' },
-  ministries: { title: '10 Ministérios Oficiais', subtitle: 'Hangout, Staff, Projeção, Stories, Fotos, Infra, Gestão, Profético, Músicos, Ministração' },
-  volunteers: { title: 'Base Geral de Voluntários', subtitle: 'Escalas de serviço e participação nos cultos por time' },
-  reports: { title: 'Relatórios Mensais', subtitle: 'Análises detalhadas mês a mês e exportação de dados' },
-  approvals: { title: 'Painel de Aprovações', subtitle: 'Revisão, devolução e auditoria de registros da liderança' },
-  user_admin: { title: 'Painel de Liderança', subtitle: 'Aprovação de novos voluntários e líderes de time' },
+  dashboard: { title: 'Dashboard Geral', subtitle: 'Métricas oficiais de cultos, presenças, decisões e crescimento mensal' },
+  services: { title: 'Dados de Cultos', subtitle: 'Registros por data: membros, visitantes, decisões e voluntários escalados' },
+  volunteers: { title: 'Voluntários', subtitle: 'Gestão dos 4 times, escalas e ministérios' },
+  visitors: { title: 'Visitantes', subtitle: 'Contatos, acolhimento pastoral, IGrupos e Outblend' },
+  integration: { title: 'Integração Hangout', subtitle: 'Jornada do visitante e consolidação' },
+  user_admin: { title: 'Painel de Liderança', subtitle: 'Aprovação de voluntários, líderes de time e de ministério' },
+  visitor_card: { title: 'Ficha do Visitante', subtitle: 'Acolhimento e cadastro de novos visitantes' },
+  ministries: { title: '10 Ministérios Oficiais', subtitle: 'Gestão de ministérios' },
+  reports: { title: 'Relatórios', subtitle: 'Relatórios' },
+  approvals: { title: 'Aprovações', subtitle: 'Aprovações' },
 };
 
 export const Topbar: React.FC<TopbarProps> = ({ 
@@ -37,6 +39,8 @@ export const Topbar: React.FC<TopbarProps> = ({
       ? 'Líder Base' 
       : profile?.role === 'lider_time' 
       ? `Líder: ${profile?.team || 'Time'}` 
+      : profile?.role === 'lider_ministerio'
+      ? `Líder: ${profile?.ministry || 'Ministério'}`
       : `Voluntário: ${profile?.team || 'Time'}`;
 
   return (
