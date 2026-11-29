@@ -397,6 +397,7 @@ export const UserAdminView: React.FC = () => {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {pendingProfiles.map((p) => {
+                const isBase = p.role === 'lider_base';
                 const isVol = p.role === 'volunteer';
                 const isTime = p.role === 'lider_time';
                 const isMin = p.role === 'lider_ministerio';
@@ -408,11 +409,12 @@ export const UserAdminView: React.FC = () => {
                         <div>
                           <h4 className="font-black text-slate-900 text-base">{p.full_name}</h4>
                           <span className={`inline-block mt-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                            isTime ? 'bg-amber-100 text-amber-800' :
-                            isMin ? 'bg-purple-100 text-purple-800' :
-                            'bg-blue-100 text-blue-800'
+                            isBase ? 'bg-purple-100 text-purple-800 border border-purple-200' :
+                            isTime ? 'bg-amber-100 text-amber-800 border border-amber-200' :
+                            isMin ? 'bg-indigo-100 text-indigo-800 border border-indigo-200' :
+                            'bg-blue-100 text-blue-800 border border-blue-200'
                           }`}>
-                            {isTime ? '⚡ Líder de Time' : isMin ? '🎯 Líder de Ministério' : '🛡️ Voluntário'}
+                            {isBase ? '👑 Líder Base' : isTime ? '⚡ Líder de Time' : isMin ? '🎯 Líder de Ministério' : '🛡️ Voluntário'}
                           </span>
                         </div>
 

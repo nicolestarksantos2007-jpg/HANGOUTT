@@ -222,6 +222,21 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: updateErr.message }, { status: 400 });
     }
 
+    // Sincroniza status e dados no Supabase Auth user_metadata
+    try {
+      await supabaseAdmin.auth.admin.updateUserById(profileId, {
+        user_metadata: {
+          status: payload.status || updatedProfile.status,
+          role: updatedProfile.role,
+          team: updatedProfile.team,
+          ministry: updatedProfile.ministry,
+          full_name: updatedProfile.full_name
+        }
+      });
+    } catch (authSyncErr) {
+      console.warn('Aviso: Não foi possível sincronizar metadata no auth:', authSyncErr);
+    }
+
     // Sincroniza em public.volunteers
     if (updatedProfile.role === 'volunteer') {
       const volPayload: any = {

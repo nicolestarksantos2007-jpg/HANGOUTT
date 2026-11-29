@@ -128,10 +128,12 @@ export const LoginView: React.FC = () => {
             <p className="mt-2 text-xs leading-relaxed text-slate-300">
               Olá, <strong className="text-white font-bold">{profile?.full_name || 'Membro'}</strong>. O seu cadastro como{' '}
               <strong className="text-amber-300">
-                {profile?.role === 'lider_ministerio' 
-                  ? `Líder de Ministério (${profile?.ministry || 'Ministério'})`
+                {profile?.role === 'lider_base'
+                  ? 'Líder Base'
                   : profile?.role === 'lider_time' 
                   ? `Líder de Time (${profile?.team || 'Time'})`
+                  : profile?.role === 'lider_ministerio'
+                  ? `Líder de Ministério (${profile?.ministry || 'Ministério'})`
                   : `Voluntário (${profile?.team || 'Time'})`}
               </strong>{' '}
               foi enviado e está aguardando aprovação do Líder Base no painel administrativo.
@@ -291,7 +293,7 @@ export const LoginView: React.FC = () => {
                 <input
                   type="password"
                   required
-                  placeholder={role === 'lider_base' ? 'Senha do líder base (padrão: hangout123)' : 'Crie sua senha de acesso'}
+                  placeholder="Crie sua senha de acesso"
                   value={signupPassword}
                   onChange={(e) => setSignupPassword(e.target.value)}
                   className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/40 px-3.5 py-3 text-sm font-semibold text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
@@ -308,10 +310,7 @@ export const LoginView: React.FC = () => {
                   {/* 1. Líder Base Hangout */}
                   <button
                     type="button"
-                    onClick={() => {
-                      setRole('lider_base');
-                      if (!signupPassword) setSignupPassword('hangout123');
-                    }}
+                    onClick={() => setRole('lider_base')}
                     className={`rounded-2xl p-3 text-xs font-bold transition-all text-left flex items-start gap-2.5 ${
                       role === 'lider_base'
                         ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
@@ -321,7 +320,7 @@ export const LoginView: React.FC = () => {
                     <Crown className="h-4 w-4 shrink-0 text-yellow-300 mt-0.5" />
                     <div>
                       <span className="block font-black">1. Líder Base Hangout</span>
-                      <span className="block text-[10px] text-blue-200 font-normal">Acesso total e imediato</span>
+                      <span className="block text-[10px] text-blue-200 font-normal">Acesso total após aprovação</span>
                     </div>
                   </button>
 
@@ -344,7 +343,7 @@ export const LoginView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Se for Líder Base -> Informa sobre a senha padrão hangout123 */}
+              {/* Se for Líder Base -> Informa sobre senha própria e aprovação necessária */}
               {role === 'lider_base' && (
                 <div className="rounded-2xl border border-yellow-500/20 bg-yellow-500/10 p-3 text-[11px] text-yellow-200">
                   <p className="font-bold flex items-center gap-1.5 text-yellow-300 mb-0.5">
@@ -352,7 +351,7 @@ export const LoginView: React.FC = () => {
                     Líder Base Hangout
                   </p>
                   <span>
-                    Acesso imediato e irrestrito. Senha padrão: <strong>hangout123</strong>.
+                    Defina sua senha pessoal. O acesso será liberado após a aprovação de um Líder Base ativo.
                   </span>
                 </div>
               )}
