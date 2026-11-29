@@ -22,7 +22,8 @@ import {
   AlertCircle,
   Loader2,
   Users,
-  Sparkles
+  Sparkles,
+  Clock
 } from 'lucide-react';
 
 const TEAMS = ['Time 1', 'Time 2', 'Time 3', 'Time 4'];
@@ -200,7 +201,7 @@ function VolunteerAuthForm() {
 }
 
 function VolunteerPortalContent() {
-  const { session, user, profile, isLoading, signOut } = useAuth();
+  const { session, user, profile, isLoading, isPendingApproval, signOut } = useAuth();
   const [activeTab, setActiveTab] = useState<'services' | 'schedules' | 'visitors' | 'integration'>('services');
 
   if (isLoading) {
@@ -216,6 +217,44 @@ function VolunteerPortalContent() {
 
   if (!session || !user) {
     return <VolunteerAuthForm />;
+  }
+
+  if (isPendingApproval) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#071324] p-4 sm:p-6 text-white selection:bg-blue-600 selection:text-white">
+        <div className="w-full max-w-md rounded-3xl border border-white/10 bg-white/5 p-6 sm:p-8 backdrop-blur-xl shadow-2xl text-center">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30 shadow-lg shadow-amber-500/20">
+            <Clock className="h-8 w-8 animate-pulse" />
+          </div>
+          <span className="mt-4 inline-block rounded-full bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-300 border border-amber-500/30">
+            Aguardando Aprovação
+          </span>
+          <h2 className="mt-3 text-2xl font-black tracking-tight text-white">
+            Cadastro em Análise
+          </h2>
+          <p className="mt-2 text-xs leading-relaxed text-slate-300">
+            Olá, <strong className="text-white font-bold">{profile?.full_name || 'Voluntário'}</strong>. O seu cadastro como <strong className="text-amber-300">Voluntário ({profile?.team || 'Time'})</strong> foi enviado e está aguardando a aprovação do Líder Base.
+          </p>
+          <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-3 text-center text-[11px] text-slate-400">
+            A aprovação é feita no Painel de Liderança pelo Líder Base. Assim que liberado, seu acesso ficará ativo.
+          </div>
+          <div className="mt-5 space-y-2">
+            <button
+              onClick={() => window.location.reload()}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-xs font-bold text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 transition-all"
+            >
+              <span>Verificar Aprovação Agora</span>
+            </button>
+            <button
+              onClick={() => signOut()}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-transparent py-2.5 text-xs font-bold text-slate-400 hover:text-white"
+            >
+              <span>Sair / Trocar de Conta</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (

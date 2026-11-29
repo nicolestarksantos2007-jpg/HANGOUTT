@@ -422,7 +422,7 @@ export const VolunteersView: React.FC = () => {
                             >
                               <Edit2 className="h-3.5 w-3.5" />
                             </button>
-                            {(isBaseLeader || isTeamLeader) && (
+                            {isBaseLeader && (
                               <button
                                 onClick={() => setVolunteerToDelete(v)}
                                 className="rounded-xl p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"

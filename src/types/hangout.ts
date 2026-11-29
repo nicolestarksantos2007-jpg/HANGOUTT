@@ -111,18 +111,19 @@ export type MinistryBreakdown = Record<string, MinistryServingData>;
 export interface Service {
   id: string;
   service_date: string;
-  service_name: string;
-  service_time: string;
+  service_name?: string;
+  service_time?: string;
   preacher_name?: string; // Nome do pregador responsável pela ministração
   members_attendance: number; // Quantidade de membros presentes
   total_visitors: number; // Quantidade de visitantes
   decisions_jesus: number; // Quantidade de decisões por Cristo
-  reconciliations: number;
-  baptism_decisions: number;
+  reconciliations: number; // Reconciliações (separado)
+  baptism_decisions: number; // Decisões por batismo (separado)
   volunteers_served_count: number; // Quantidade de voluntários que serviram
   volunteers_served_ids?: string[]; // IDs dos voluntários selecionados
   ministry_breakdown?: MinistryBreakdown;
-  serving_team?: string; // Ex: 'Time 1', 'Time 2' etc.
+  ministry_volunteers_count?: Record<string, number>; // Seção: Voluntários servindo por ministério
+  serving_team?: string; // 'Time 1' | 'Time 2' | 'Time 3' | 'Time 4'
   notes?: string;
   status: ServiceStatus;
   total_attendance?: number; // Compatibilidade legada

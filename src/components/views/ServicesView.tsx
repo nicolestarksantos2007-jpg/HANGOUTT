@@ -35,7 +35,7 @@ import {
   BarChart2
 } from 'lucide-react';
 
-const TEAMS_LIST = ['Time 1', 'Time 2', 'Time 3', 'Time 4', 'Geral / Todos os Times'];
+const TEAMS_LIST = ['Time 1', 'Time 2', 'Time 3', 'Time 4'];
 
 export const ServicesView: React.FC = () => {
   const { services, addService, updateService, deleteService, volunteers, schedules } = useHangout();
@@ -87,8 +87,6 @@ export const ServicesView: React.FC = () => {
 
   // Form State
   const [serviceDate, setServiceDate] = useState(new Date().toISOString().split('T')[0]);
-  const [serviceName, setServiceName] = useState('Culto de Celebração');
-  const [serviceTime, setServiceTime] = useState('19:30');
   const [preacherName, setPreacherName] = useState('');
   const [servingTeam, setServingTeam] = useState<string>(
     isTeamLeader && profile?.team ? profile.team : 'Time 1'
@@ -101,10 +99,8 @@ export const ServicesView: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Voluntários Selecionados por Ministério: Record<ministryName, volunteerId[]>
-  const [selectedVolunteersByMinistry, setSelectedVolunteersByMinistry] = useState<Record<string, string[]>>({});
-  const [searchVolInModal, setSearchVolInModal] = useState('');
-  const [activeMinistryModalTab, setActiveMinistryModalTab] = useState<string>(OFFICIAL_MINISTRIES[0].name);
+  // Quantidade de voluntários servindo por ministério: Record<ministryName, number>
+  const [ministryVolunteerCounts, setMinistryVolunteerCounts] = useState<Record<string, number>>({});
 
   // Auto-ajuste do time para líder de time
   useEffect(() => {
@@ -114,45 +110,35 @@ export const ServicesView: React.FC = () => {
     }
   }, [isTeamLeader, profile?.team]);
 
-  // Cálculo automático de voluntários e ministérios
+  // Cálculo automático de voluntários e ministérios envolvidos
   const { totalVolunteersCalculated, ministriesInvolvedCount, ministryBreakdownCalculated } = useMemo(() => {
-    const allSelectedIds = new Set<string>();
+    let totalCount = 0;
     let ministriesWithVolunteers = 0;
     const breakdown: Record<string, { count: number; names: string }> = {};
 
     OFFICIAL_MINISTRIES.forEach((m) => {
-      const volIds = selectedVolunteersByMinistry[m.name] || [];
-      const namesList: string[] = [];
-
-      volIds.forEach((id) => {
-        allSelectedIds.add(id);
-        const found = volunteers.find((v) => v.id === id);
-        if (found) namesList.push(found.full_name || found.name || '');
-      });
-
-      if (volIds.length > 0) {
+      const count = Number(ministryVolunteerCounts[m.name]) || 0;
+      totalCount += count;
+      if (count > 0) {
         ministriesWithVolunteers += 1;
       }
-
       breakdown[m.name] = {
-        count: volIds.length,
-        names: namesList.join(', ')
+        count,
+        names: ''
       };
     });
 
     return {
-      totalVolunteersCalculated: allSelectedIds.size,
+      totalVolunteersCalculated: totalCount,
       ministriesInvolvedCount: ministriesWithVolunteers,
       ministryBreakdownCalculated: breakdown
     };
-  }, [selectedVolunteersByMinistry, volunteers]);
+  }, [ministryVolunteerCounts]);
 
   // Abrir modal para novo culto
   const handleOpenNewModal = () => {
     setEditingServiceId(null);
     setServiceDate(new Date().toISOString().split('T')[0]);
-    setServiceName('Culto de Celebração');
-    setServiceTime('19:30');
     setPreacherName('');
     setServingTeam(isTeamLeader && profile?.team ? profile.team : 'Time 1');
     setMembersAttendance(0);
@@ -162,12 +148,12 @@ export const ServicesView: React.FC = () => {
     setBaptismDecisions(0);
     setNotes('');
     
-    // Inicializa seleção vazia
-    const initialMap: Record<string, string[]> = {};
+    // Inicializa contagens por ministério zeradas
+    const initialCounts: Record<string, number> = {};
     OFFICIAL_MINISTRIES.forEach((m) => {
-      initialMap[m.name] = [];
+      initialCounts[m.name] = 0;
     });
-    setSelectedVolunteersByMinistry(initialMap);
+    setMinistryVolunteerCounts(initialCounts);
     setIsModalOpen(true);
   };
 
@@ -175,8 +161,6 @@ export const ServicesView: React.FC = () => {
   const handleOpenEditModal = (service: Service) => {
     setEditingServiceId(service.id);
     setServiceDate(service.service_date);
-    setServiceName(service.service_name);
-    setServiceTime(service.service_time);
     setPreacherName(service.preacher_name || '');
     setServingTeam(service.serving_team || 'Time 1');
     setMembersAttendance(service.members_attendance || 0);
@@ -186,60 +170,17 @@ export const ServicesView: React.FC = () => {
     setBaptismDecisions(service.baptism_decisions || 0);
     setNotes(service.notes || '');
 
-    // Reconstituir seleção de voluntários
-    const map: Record<string, string[]> = {};
-    OFFICIAL_MINISTRIES.forEach((m) => {
-      map[m.name] = [];
-    });
-
-    // Se temos breakdown salvo com nomes, ou volunteers_served_ids
+    // Reconstituir contagem de voluntários por ministério
+    const counts: Record<string, number> = {};
     const breakdown = service.ministry_breakdown || {};
-    const servedIds = Array.isArray(service.volunteers_served_ids) ? service.volunteers_served_ids : [];
 
     OFFICIAL_MINISTRIES.forEach((m) => {
-      const minData = breakdown[m.name];
-      if (minData && minData.names) {
-        const namesArray = minData.names.split(',').map((n: string) => n.trim().toLowerCase());
-        volunteers.forEach((v) => {
-          const vName = (v.full_name || v.name || '').toLowerCase();
-          if (namesArray.includes(vName)) {
-            if (!map[m.name].includes(v.id)) {
-              map[m.name].push(v.id);
-            }
-          }
-        });
-      }
+      const savedCount = service.ministry_volunteers_count?.[m.name] ?? breakdown[m.name]?.count ?? 0;
+      counts[m.name] = Number(savedCount) || 0;
     });
 
-    // Se não encontrou por nomes mas tem IDs servindo
-    servedIds.forEach((id: string) => {
-      const v = volunteers.find((vol) => vol.id === id);
-      if (v) {
-        const targetMin = v.ministry || (v.ministries && v.ministries[0]) || OFFICIAL_MINISTRIES[0].name;
-        if (map[targetMin] && !map[targetMin].includes(id)) {
-          map[targetMin].push(id);
-        }
-      }
-    });
-
-    setSelectedVolunteersByMinistry(map);
+    setMinistryVolunteerCounts(counts);
     setIsModalOpen(true);
-  };
-
-  // Toggle voluntário em um ministério
-  const toggleVolunteerInMinistry = (ministryName: string, volunteerId: string) => {
-    setSelectedVolunteersByMinistry((prev) => {
-      const currentList = prev[ministryName] || [];
-      const isAlreadySelected = currentList.includes(volunteerId);
-      const updatedList = isAlreadySelected
-        ? currentList.filter((id) => id !== volunteerId)
-        : [...currentList, volunteerId];
-
-      return {
-        ...prev,
-        [ministryName]: updatedList
-      };
-    });
   };
 
   // Submissão do formulário (Criar ou Atualizar)
@@ -248,14 +189,10 @@ export const ServicesView: React.FC = () => {
     try {
       setIsSubmitting(true);
 
-      const allServedIds = Array.from(
-        new Set(Object.values(selectedVolunteersByMinistry).flat())
-      );
-
       const payload = {
         service_date: serviceDate,
-        service_name: serviceName,
-        service_time: serviceTime,
+        service_name: `Culto • ${servingTeam}`,
+        service_time: '19:30',
         preacher_name: preacherName.trim() || undefined,
         serving_team: servingTeam,
         members_attendance: Number(membersAttendance),
@@ -264,8 +201,9 @@ export const ServicesView: React.FC = () => {
         reconciliations: Number(reconciliations),
         baptism_decisions: Number(baptismDecisions),
         volunteers_served_count: totalVolunteersCalculated,
-        volunteers_served_ids: allServedIds,
+        volunteers_served_ids: [],
         ministry_breakdown: ministryBreakdownCalculated,
+        ministry_volunteers_count: ministryVolunteerCounts,
         notes,
         status: 'approved' as const,
       };
@@ -315,7 +253,7 @@ export const ServicesView: React.FC = () => {
         body: JSON.stringify({
           type: 'service',
           resourceId: service.id,
-          title: `${service.service_name} (${new Date(service.service_date).toLocaleDateString('pt-BR')})`,
+          title: `${service.service_name || 'Culto Hangout'} (${new Date(service.service_date).toLocaleDateString('pt-BR')})`,
           createdBy: profile?.id
         })
       });
@@ -391,7 +329,7 @@ export const ServicesView: React.FC = () => {
       const q = searchTerm.toLowerCase();
       const matchesSearch = 
         !q || 
-        s.service_name.toLowerCase().includes(q) ||
+        (s.service_name && s.service_name.toLowerCase().includes(q)) ||
         (s.preacher_name && s.preacher_name.toLowerCase().includes(q));
 
       // 2. Filtro por Time
@@ -512,15 +450,13 @@ export const ServicesView: React.FC = () => {
           </p>
         </div>
 
-        {!isVolunteer && (
-          <button
-            onClick={handleOpenNewModal}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-blue-600/20 transition-all hover:bg-blue-700 active:scale-95"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Lançar Dados do Culto</span>
-          </button>
-        )}
+        <button
+          onClick={handleOpenNewModal}
+          className="flex items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-blue-600/20 transition-all hover:bg-blue-700 active:scale-95"
+        >
+          <Plus className="h-4 w-4" />
+          <span>Lançar Dados do Culto</span>
+        </button>
       </div>
 
       {/* Barra de Filtros: Modo, Período, Time e Busca */}
@@ -610,12 +546,12 @@ export const ServicesView: React.FC = () => {
       </div>
 
       {/* Indicadores Agregados do Período */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Visitantes</p>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-black text-blue-600">{filteredMetrics.visitors}</span>
-            <span className="text-[10px] text-slate-500 font-bold">visitas no total</span>
+            <span className="text-[10px] text-slate-500 font-bold">total</span>
           </div>
         </div>
 
@@ -623,7 +559,7 @@ export const ServicesView: React.FC = () => {
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Membros Presentes</p>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-black text-emerald-600">{filteredMetrics.members}</span>
-            <span className="text-[10px] text-slate-500 font-bold">membros presentes</span>
+            <span className="text-[10px] text-slate-500 font-bold">presentes</span>
           </div>
         </div>
 
@@ -631,15 +567,31 @@ export const ServicesView: React.FC = () => {
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Decisões por Cristo</p>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-black text-rose-600">{filteredMetrics.decisions}</span>
-            <span className="text-[10px] text-slate-500 font-bold">aceitaram Jesus</span>
+            <span className="text-[10px] text-slate-500 font-bold">decisões</span>
           </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Voluntários Servindo</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-600">Batismos</p>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-2xl font-black text-cyan-600">{filteredMetrics.baptismsTot}</span>
+            <span className="text-[10px] text-slate-500 font-bold">batismos</span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-purple-600">Reconciliações</p>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-2xl font-black text-purple-600">{filteredMetrics.reconciliationsTot}</span>
+            <span className="text-[10px] text-slate-500 font-bold">reconciliações</span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-600">Voluntários Servindo</p>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-black text-amber-600">{filteredMetrics.volunteersServed}</span>
-            <span className="text-[10px] text-slate-500 font-bold">participações em escala</span>
+            <span className="text-[10px] text-slate-500 font-bold">em escalas</span>
           </div>
         </div>
       </div>
@@ -746,7 +698,7 @@ export const ServicesView: React.FC = () => {
                     </div>
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-bold text-slate-900 text-base">{service.service_name}</h3>
+                        <h3 className="font-bold text-slate-900 text-base">Culto • {service.serving_team || 'Hangout'}</h3>
                         {service.serving_team && (
                           <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-blue-700 border border-blue-200">
                             ⚡ {service.serving_team}
@@ -760,12 +712,12 @@ export const ServicesView: React.FC = () => {
                         )}
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Horário: {service.service_time} • Data: {new Date(service.service_date).toLocaleDateString('pt-BR')}
+                        Data: {new Date(service.service_date).toLocaleDateString('pt-BR')}
                       </p>
                     </div>
                   </div>
 
-                  {/* Números Principais em Badges (SEM TOTAL DE PRESENTES) */}
+                  {/* Números Principais em Badges */}
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="rounded-xl bg-emerald-50 px-3 py-1.5 font-bold text-emerald-800" title="Membros Presentes">
                       👥 {service.members_attendance || 0} membros
@@ -776,11 +728,14 @@ export const ServicesView: React.FC = () => {
                     <span className="rounded-xl bg-rose-50 px-3 py-1.5 font-bold text-rose-700" title="Decisões por Jesus">
                       ❤️ {service.decisions_jesus} decisões
                     </span>
+                    <span className="rounded-xl bg-cyan-50 px-3 py-1.5 font-bold text-cyan-800" title="Batismos">
+                      💧 {service.baptism_decisions || 0} batismos
+                    </span>
+                    <span className="rounded-xl bg-purple-50 px-3 py-1.5 font-bold text-purple-700" title="Reconciliações">
+                      🕊️ {service.reconciliations || 0} reconciliações
+                    </span>
                     <span className="rounded-xl bg-amber-50 px-3 py-1.5 font-bold text-amber-800" title="Voluntários Servindo">
                       🛡️ {totalVol} voluntários
-                    </span>
-                    <span className="rounded-xl bg-purple-50 px-3 py-1.5 font-bold text-purple-700" title="Ministérios Atuantes">
-                      🏢 {activeMinCount} ministérios
                     </span>
 
                     {/* Botão de Expandir Detalhes */}
@@ -788,7 +743,7 @@ export const ServicesView: React.FC = () => {
                       onClick={() => setExpandedServiceId(isExpanded ? null : service.id)}
                       className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50 active:scale-95 transition-colors"
                     >
-                      <span>Ministérios</span>
+                      <span>Voluntários por Ministério</span>
                       {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                     </button>
 
@@ -802,20 +757,18 @@ export const ServicesView: React.FC = () => {
                       <span>Link</span>
                     </button>
 
-                    {/* Botão Editar Culto (Apenas Líderes) */}
-                    {!isVolunteer && (
-                      <button
-                        onClick={() => handleOpenEditModal(service)}
-                        className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-bold text-slate-700 hover:bg-white active:scale-95 transition-colors"
-                        title="Editar dados deste culto"
-                      >
-                        <Edit3 className="h-3.5 w-3.5 text-slate-600" />
-                        <span className="hidden sm:inline">Editar</span>
-                      </button>
-                    )}
+                    {/* Botão Editar Culto (Líderes e Voluntários) */}
+                    <button
+                      onClick={() => handleOpenEditModal(service)}
+                      className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-bold text-slate-700 hover:bg-white active:scale-95 transition-colors"
+                      title="Editar dados deste culto"
+                    >
+                      <Edit3 className="h-3.5 w-3.5 text-slate-600" />
+                      <span className="hidden sm:inline">Editar</span>
+                    </button>
 
-                    {/* Botão Excluir Culto (Líder Base e Líder de Time) */}
-                    {(isBaseLeader || isTeamLeader) && (
+                    {/* Botão Excluir Culto (Apenas Líder Base) */}
+                    {isBaseLeader && (
                       <button
                         onClick={() => setServiceToDelete(service)}
                         className="flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 font-bold text-rose-700 hover:bg-rose-100 active:scale-95 transition-colors"
@@ -828,27 +781,29 @@ export const ServicesView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Bloco Expandido: Quem e Quantos Serviram por Ministério */}
+                {/* Bloco Expandido: VOLUNTÁRIOS SERVINDO POR MINISTÉRIO */}
                 {isExpanded && (
                   <div className="border-t border-slate-100 bg-slate-50/70 p-5">
                     <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200/60">
                       <div>
-                        <h4 className="font-black text-slate-900 text-xs sm:text-sm">
-                          Detalhamento por Ministério ({service.service_name})
+                        <h4 className="font-black text-slate-900 text-xs sm:text-sm uppercase tracking-wider flex items-center gap-2">
+                          <Building2 className="h-4 w-4 text-blue-600" />
+                          <span>VOLUNTÁRIOS SERVINDO POR MINISTÉRIO</span>
                         </h4>
                         <p className="text-[11px] text-slate-500">
-                          {service.serving_team ? `Escala realizada por: ${service.serving_team}` : 'Escala geral de voluntários'}
+                          {service.serving_team ? `Equipe em serviço: ${service.serving_team}` : 'Escala geral de voluntários'}
                         </p>
                       </div>
-                      <span className="rounded-full bg-blue-600 px-3 py-1 text-xs font-black text-white">
+                      <span className="rounded-full bg-blue-600 px-3.5 py-1 text-xs font-black text-white shadow-xs">
                         Total: {totalVol} voluntários
                       </span>
                     </div>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
                       {OFFICIAL_MINISTRIES.map((min) => {
-                        const data = breakdown[min.name] || { count: 0, names: '' };
-                        const hasServed = (data.count || 0) > 0;
+                        const savedCount = service.ministry_volunteers_count?.[min.name] ?? (breakdown[min.name]?.count || 0);
+                        const count = Number(savedCount) || 0;
+                        const hasServed = count > 0;
 
                         return (
                           <div 
@@ -860,25 +815,20 @@ export const ServicesView: React.FC = () => {
                             }`}
                           >
                             <div className="flex items-center justify-between">
-                              <span className="font-bold text-slate-900 text-xs">{min.name}</span>
+                              <span className="font-bold text-slate-900 text-xs truncate mr-1" title={min.name}>
+                                {min.name}
+                              </span>
                               <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
                                 hasServed ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
                               }`}>
-                                {data.count}
+                                {count}
                               </span>
                             </div>
 
                             <p className="mt-1 text-[10px] text-slate-400 truncate">{min.description}</p>
-
-                            {data.names ? (
-                              <p className="mt-2 border-t border-slate-100 pt-1.5 text-[11px] font-medium text-slate-700 leading-snug">
-                                <span className="font-bold text-slate-900">Serviram:</span> {data.names}
-                              </p>
-                            ) : (
-                              <p className="mt-2 text-[10px] italic text-slate-400">
-                                {hasServed ? 'Nenhum nome cadastrado' : 'Ninguém escalado'}
-                              </p>
-                            )}
+                            <p className="mt-2 text-[11px] font-bold text-slate-700">
+                              {count} {count === 1 ? 'voluntário serviu' : 'voluntários serviram'}
+                            </p>
                           </div>
                         );
                       })}
@@ -938,8 +888,8 @@ export const ServicesView: React.FC = () => {
                     </span>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                    {['Time 1', 'Time 2', 'Time 3', 'Time 4', 'Geral / Todos'].map((t) => (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {TEAMS_LIST.map((t) => (
                       <button
                         key={t}
                         type="button"
@@ -957,8 +907,8 @@ export const ServicesView: React.FC = () => {
                 )}
               </div>
 
-              {/* 2. Data, Horário, Nome e Pregador Responsável */}
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
+              {/* 2. Data e Pregador Responsável */}
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
                   <label className="text-[11px] font-bold uppercase text-slate-600">Data do Culto *</label>
                   <input
@@ -966,27 +916,6 @@ export const ServicesView: React.FC = () => {
                     required
                     value={serviceDate}
                     onChange={(e) => setServiceDate(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 p-2.5 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold uppercase text-slate-600">Horário</label>
-                  <input
-                    type="text"
-                    required
-                    value={serviceTime}
-                    onChange={(e) => setServiceTime(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 p-2.5 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold uppercase text-slate-600">Identificação do Culto</label>
-                  <input
-                    type="text"
-                    required
-                    value={serviceName}
-                    onChange={(e) => setServiceName(e.target.value)}
-                    placeholder="Ex: Culto Hangout Noite"
                     className="mt-1 w-full rounded-xl border border-slate-200 p-2.5 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
                   />
                 </div>
@@ -999,16 +928,16 @@ export const ServicesView: React.FC = () => {
                     type="text"
                     value={preacherName}
                     onChange={(e) => setPreacherName(e.target.value)}
-                    placeholder="Ex: Pr. Eduardo, Nicole..."
+                    placeholder="Nome do pregador responsável..."
                     className="mt-1 w-full rounded-xl border border-amber-200 bg-amber-50/30 p-2.5 text-xs font-semibold text-slate-800 focus:border-amber-500 focus:outline-none"
                   />
                 </div>
               </div>
 
-              {/* 3. Indicadores: Membros Presentes, Visitantes e Decisões (SEM TOTAL DE PRESENTES) */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 rounded-2xl bg-slate-50 p-4 border border-slate-200/80">
+              {/* 3. Indicadores: Membros Presentes, Visitantes, Decisões, Batismos e Reconciliações */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5 rounded-2xl bg-slate-50 p-4 border border-slate-200/80">
                 <div>
-                  <label className="text-xs font-bold uppercase text-emerald-700">👥 Membros Presentes *</label>
+                  <label className="text-xs font-bold uppercase text-emerald-700">👥 Membros *</label>
                   <input
                     type="number"
                     min="0"
@@ -1040,47 +969,44 @@ export const ServicesView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold uppercase text-purple-700">💧 Batismos / Recon.</label>
-                  <div className="grid grid-cols-2 gap-1 mt-1">
-                    <input
-                      type="number"
-                      min="0"
-                      title="Batismos"
-                      placeholder="Bat."
-                      value={baptismDecisions}
-                      onChange={(e) => setBaptismDecisions(Math.max(0, parseInt(e.target.value) || 0))}
-                      className="w-full rounded-xl border border-purple-200 bg-white p-2.5 text-xs font-bold text-purple-700 focus:border-purple-500 focus:outline-none text-center"
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      title="Reconciliações"
-                      placeholder="Rec."
-                      value={reconciliations}
-                      onChange={(e) => setReconciliations(Math.max(0, parseInt(e.target.value) || 0))}
-                      className="w-full rounded-xl border border-purple-200 bg-white p-2.5 text-xs font-bold text-purple-700 focus:border-purple-500 focus:outline-none text-center"
-                    />
-                  </div>
+                  <label className="text-xs font-bold uppercase text-cyan-700">💧 Batismos</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={baptismDecisions}
+                    onChange={(e) => setBaptismDecisions(Math.max(0, parseInt(e.target.value) || 0))}
+                    className="mt-1 w-full rounded-xl border border-cyan-200 bg-white p-2.5 text-sm font-black text-cyan-700 focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold uppercase text-purple-700">🕊️ Reconciliações</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={reconciliations}
+                    onChange={(e) => setReconciliations(Math.max(0, parseInt(e.target.value) || 0))}
+                    className="mt-1 w-full rounded-xl border border-purple-200 bg-white p-2.5 text-sm font-black text-purple-700 focus:border-purple-500 focus:outline-none"
+                  />
                 </div>
               </div>
 
-              {/* 4. SELEÇÃO DOS VOLUNTÁRIOS POR MINISTÉRIO */}
+              {/* 4. VOLUNTÁRIOS SERVINDO POR MINISTÉRIO */}
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pb-3 border-b border-slate-100">
                   <div>
-                    <h4 className="font-black text-slate-900 text-sm flex items-center gap-2">
+                    <h4 className="font-black text-slate-900 text-sm flex items-center gap-2 uppercase tracking-wider">
                       <Building2 className="h-4 w-4 text-blue-600" />
-                      <span>Seleção de Voluntários por Ministério</span>
+                      <span>VOLUNTÁRIOS SERVINDO POR MINISTÉRIO</span>
                     </h4>
                     <p className="text-[11px] text-slate-500">
-                      Selecione os voluntários que serviram no dia. O sistema calcula automaticamente os totais.
+                      Informe a quantidade de voluntários que serviram em cada ministério neste culto.
                     </p>
                   </div>
 
-                  {/* Badges de Total Calculado */}
+                  {/* Badge de Total Calculado */}
                   <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-blue-600 px-3 py-1 text-xs font-black text-white shadow-xs">
-                      {totalVolunteersCalculated} Voluntários
+                    <span className="rounded-full bg-blue-600 px-3.5 py-1 text-xs font-black text-white shadow-xs">
+                      Total: {totalVolunteersCalculated} Voluntários
                     </span>
                     <span className="rounded-full bg-purple-100 px-3 py-1 text-xs font-black text-purple-800 border border-purple-200">
                       {ministriesInvolvedCount} Ministérios
@@ -1088,122 +1014,51 @@ export const ServicesView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Abas dos 10 Ministérios no Modal */}
-                <div className="mt-3 flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-100">
+                {/* Grade com os 10 Ministérios Oficiais e campo numérico individual */}
+                <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                   {OFFICIAL_MINISTRIES.map((min) => {
-                    const count = (selectedVolunteersByMinistry[min.name] || []).length;
-                    const isActive = activeMinistryModalTab === min.name;
+                    const count = ministryVolunteerCounts[min.name] || 0;
 
                     return (
-                      <button
+                      <div
                         key={min.name}
-                        type="button"
-                        onClick={() => setActiveMinistryModalTab(min.name)}
-                        className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all shrink-0 ${
-                          isActive
-                            ? 'bg-blue-600 text-white shadow-xs'
-                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        className={`rounded-2xl border p-3 flex flex-col justify-between transition-all ${
+                          count > 0 ? 'border-blue-300 bg-blue-50/40' : 'border-slate-200/80 bg-slate-50/50'
                         }`}
                       >
-                        <span>{min.name}</span>
-                        {count > 0 && (
-                          <span className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
-                            isActive ? 'bg-white text-blue-700' : 'bg-blue-600 text-white'
-                          }`}>
-                            {count}
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-slate-900 truncate mr-1" title={min.name}>
+                              {min.name}
+                            </span>
+                            {count > 0 && (
+                              <span className="h-2 w-2 rounded-full bg-blue-600 shrink-0"></span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-slate-400 block truncate mt-0.5">
+                            {min.description}
                           </span>
-                        )}
-                      </button>
+                        </div>
+
+                        <div className="mt-3 flex items-center gap-2">
+                          <input
+                            type="number"
+                            min="0"
+                            value={count}
+                            onChange={(e) => {
+                              const val = Math.max(0, parseInt(e.target.value) || 0);
+                              setMinistryVolunteerCounts((prev) => ({
+                                ...prev,
+                                [min.name]: val
+                              }));
+                            }}
+                            className="w-full rounded-xl border border-slate-200 bg-white p-2 text-center text-sm font-black text-blue-700 focus:border-blue-500 focus:outline-none"
+                          />
+                          <span className="text-[10px] font-bold text-slate-500 shrink-0">vol.</span>
+                        </div>
+                      </div>
                     );
                   })}
-                </div>
-
-                {/* Lista de Voluntários do Ministério Ativo */}
-                <div className="mt-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-bold text-slate-700">
-                      Voluntários cadastrados para <strong>{activeMinistryModalTab}</strong>
-                    </span>
-                    <span className="text-[11px] text-slate-400">
-                      {(selectedVolunteersByMinistry[activeMinistryModalTab] || []).length} selecionado(s)
-                    </span>
-                  </div>
-
-                  {/* Voluntários do Ministério com Checkbox */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-1">
-                    {volunteers
-                      .filter((v) => {
-                        const belongsToMin = 
-                          v.ministry === activeMinistryModalTab || 
-                          (v.ministries && v.ministries.includes(activeMinistryModalTab));
-                        return belongsToMin;
-                      })
-                      .map((v) => {
-                        const isChecked = (selectedVolunteersByMinistry[activeMinistryModalTab] || []).includes(v.id);
-
-                        return (
-                          <label
-                            key={v.id}
-                            className={`flex items-center justify-between rounded-xl p-2.5 border text-xs cursor-pointer transition-all ${
-                              isChecked
-                                ? 'border-blue-500 bg-blue-50/70 text-blue-950 font-bold shadow-xs'
-                                : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2 overflow-hidden">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => toggleVolunteerInMinistry(activeMinistryModalTab, v.id)}
-                                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                              />
-                              <div className="truncate">
-                                <span className="block truncate">{v.full_name || v.name}</span>
-                                <span className="text-[10px] text-slate-400 font-normal">{v.team || 'Sem time'}</span>
-                              </div>
-                            </div>
-                            {isChecked && (
-                              <CheckCircle2 className="h-4 w-4 text-blue-600 shrink-0 ml-1" />
-                            )}
-                          </label>
-                        );
-                      })}
-
-                    {/* Caso não haja voluntários vinculados a este ministério */}
-                    {volunteers.filter((v) => v.ministry === activeMinistryModalTab || (v.ministries && v.ministries.includes(activeMinistryModalTab))).length === 0 && (
-                      <div className="col-span-full py-4 text-center text-xs text-slate-400">
-                        Nenhum voluntário cadastrado com este ministério principal. Você pode adicionar outros voluntários abaixo.
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Adicionar voluntários de outros ministérios nesta escala */}
-                  <div className="mt-3 pt-3 border-t border-slate-100">
-                    <p className="text-[11px] font-bold text-slate-500 mb-2">
-                      Voluntários de outros ministérios que serviram em {activeMinistryModalTab}:
-                    </p>
-                    <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                      {volunteers
-                        .filter((v) => v.ministry !== activeMinistryModalTab && (!v.ministries || !v.ministries.includes(activeMinistryModalTab)))
-                        .map((v) => {
-                          const isChecked = (selectedVolunteersByMinistry[activeMinistryModalTab] || []).includes(v.id);
-                          return (
-                            <button
-                              key={v.id}
-                              type="button"
-                              onClick={() => toggleVolunteerInMinistry(activeMinistryModalTab, v.id)}
-                              className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition-all ${
-                                isChecked
-                                  ? 'bg-blue-600 text-white font-bold'
-                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                              }`}
-                            >
-                              {isChecked ? `✓ ${v.full_name || v.name}` : `+ ${v.full_name || v.name}`}
-                            </button>
-                          );
-                        })}
-                    </div>
-                  </div>
                 </div>
               </div>
 

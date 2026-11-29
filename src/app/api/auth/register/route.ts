@@ -33,20 +33,18 @@ export async function POST(req: NextRequest) {
       : (team || 'Time 1');
 
     // Regras de Aprovação:
-    // 1. Líder Base com senha 'Hangout#' ou nomes oficiais já cadastrados: acesso imediato 'approved'
-    // 2. Voluntários, Líderes de Time e Líderes de Ministério: status 'pending' (aguardam aprovação no painel)
-    const isBaseLeaderApproved = 
-      chosenRole === 'lider_base' && 
-      (password === 'Hangout#' || 
-       trimmedName.toLowerCase().includes('eduardo piccini') || 
-       trimmedName.toLowerCase().includes('nicole stark'));
-
+    // 2.1. Líder Base: "Não precisa de aprovação de outro usuário. Senha padrão: hangout123." -> status: 'approved'
+    // 2.2, 2.3, 2.4. Líder de Time, Líder de Ministério e Voluntário: status 'pending' (aguardam aprovação no painel pelo Líder Base)
+    const isBaseLeaderApproved = chosenRole === 'lider_base';
     const status = isBaseLeaderApproved ? 'approved' : 'pending';
 
-    // 1. Cria usuário autenticado no Supabase com email_confirm: true para liberar login imediato
+    // Para Líder Base, se nenhuma senha foi passada, usa o padrão 'hangout123'
+    const finalPassword = (chosenRole === 'lider_base' && !password) ? 'hangout123' : password;
+
+    // 1. Cria usuário autenticado no Supabase com email_confirm: true para liberar login
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: cleanEmail,
-      password,
+      password: finalPassword,
       email_confirm: true,
       user_metadata: {
         full_name: trimmedName,

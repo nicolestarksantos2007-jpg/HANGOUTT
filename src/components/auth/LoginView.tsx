@@ -291,80 +291,112 @@ export const LoginView: React.FC = () => {
                 <input
                   type="password"
                   required
-                  placeholder={role === 'lider_base' ? 'Senha do líder base (Hangout#)' : 'Crie sua senha de acesso'}
+                  placeholder={role === 'lider_base' ? 'Senha do líder base (padrão: hangout123)' : 'Crie sua senha de acesso'}
                   value={signupPassword}
                   onChange={(e) => setSignupPassword(e.target.value)}
                   className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/40 px-3.5 py-3 text-sm font-semibold text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                 />
               </div>
 
-              {/* Seletor de Perfil */}
+              {/* Seletor de Perfil (4 Opções Exatas) */}
               <div>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-1.5">
                   <ShieldCheck className="h-3.5 w-3.5 text-blue-400" />
-                  <span>Perfil de Acesso</span>
+                  <span>Escolha o seu Perfil de Cadastro *</span>
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {/* 1. Líder Base Hangout */}
                   <button
                     type="button"
-                    onClick={() => setRole('volunteer')}
-                    className={`rounded-xl py-2.5 px-2 text-xs font-bold transition-all text-left flex items-center gap-2 ${
-                      role === 'volunteer'
-                        ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
-                        : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
-                    }`}
-                  >
-                    <Users className="h-4 w-4 shrink-0 text-blue-300" />
-                    <span>Voluntário</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setRole('lider_time')}
-                    className={`rounded-xl py-2.5 px-2 text-xs font-bold transition-all text-left flex items-center gap-2 ${
-                      role === 'lider_time'
-                        ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
-                        : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
-                    }`}
-                  >
-                    <Layers className="h-4 w-4 shrink-0 text-amber-300" />
-                    <span>Líder de Time</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setRole('lider_ministerio')}
-                    className={`rounded-xl py-2.5 px-2 text-xs font-bold transition-all text-left flex items-center gap-2 ${
-                      role === 'lider_ministerio'
-                        ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
-                        : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
-                    }`}
-                  >
-                    <Building2 className="h-4 w-4 shrink-0 text-purple-300" />
-                    <span>Líder de Ministério</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setRole('lider_base')}
-                    className={`rounded-xl py-2.5 px-2 text-xs font-bold transition-all text-left flex items-center gap-2 ${
+                    onClick={() => {
+                      setRole('lider_base');
+                      if (!signupPassword) setSignupPassword('hangout123');
+                    }}
+                    className={`rounded-2xl p-3 text-xs font-bold transition-all text-left flex items-start gap-2.5 ${
                       role === 'lider_base'
                         ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
                         : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
                     }`}
                   >
-                    <Crown className="h-4 w-4 shrink-0 text-yellow-300" />
-                    <span>Líder Base</span>
+                    <Crown className="h-4 w-4 shrink-0 text-yellow-300 mt-0.5" />
+                    <div>
+                      <span className="block font-black">1. Líder Base Hangout</span>
+                      <span className="block text-[10px] text-blue-200 font-normal">Acesso total e imediato</span>
+                    </div>
+                  </button>
+
+                  {/* 2. Líder de Time Hangout */}
+                  <button
+                    type="button"
+                    onClick={() => setRole('lider_time')}
+                    className={`rounded-2xl p-3 text-xs font-bold transition-all text-left flex items-start gap-2.5 ${
+                      role === 'lider_time'
+                        ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
+                        : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    <Layers className="h-4 w-4 shrink-0 text-amber-300 mt-0.5" />
+                    <div>
+                      <span className="block font-black">2. Líder de Time Hangout</span>
+                      <span className="block text-[10px] text-slate-400 font-normal">Gestão exclusiva do time</span>
+                    </div>
+                  </button>
+
+                  {/* 3. Líder de Ministério */}
+                  <button
+                    type="button"
+                    onClick={() => setRole('lider_ministerio')}
+                    className={`rounded-2xl p-3 text-xs font-bold transition-all text-left flex items-start gap-2.5 ${
+                      role === 'lider_ministerio'
+                        ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
+                        : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    <Building2 className="h-4 w-4 shrink-0 text-purple-300 mt-0.5" />
+                    <div>
+                      <span className="block font-black">3. Líder de Ministério</span>
+                      <span className="block text-[10px] text-slate-400 font-normal">Gestão do ministério</span>
+                    </div>
+                  </button>
+
+                  {/* 4. Voluntário Hangout */}
+                  <button
+                    type="button"
+                    onClick={() => setRole('volunteer')}
+                    className={`rounded-2xl p-3 text-xs font-bold transition-all text-left flex items-start gap-2.5 ${
+                      role === 'volunteer'
+                        ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
+                        : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    <Users className="h-4 w-4 shrink-0 text-blue-300 mt-0.5" />
+                    <div>
+                      <span className="block font-black">4. Voluntário Hangout</span>
+                      <span className="block text-[10px] text-slate-400 font-normal">Escalas e cultos</span>
+                    </div>
                   </button>
                 </div>
               </div>
 
-              {/* Se for Voluntário ou Líder de Time -> Seleciona o Time (1, 2, 3 ou 4) */}
+              {/* Se for Líder Base -> Informa sobre a senha padrão hangout123 */}
+              {role === 'lider_base' && (
+                <div className="rounded-2xl border border-yellow-500/20 bg-yellow-500/10 p-3 text-[11px] text-yellow-200">
+                  <p className="font-bold flex items-center gap-1.5 text-yellow-300 mb-0.5">
+                    <Crown className="h-3.5 w-3.5" />
+                    Líder Base Hangout
+                  </p>
+                  <span>
+                    Acesso imediato sem necessidade de aprovação de outro usuário. Senha padrão: <strong>hangout123</strong>.
+                  </span>
+                </div>
+              )}
+
+              {/* Se for Líder de Time ou Voluntário -> Seleciona o Time (1, 2, 3 ou 4) */}
               {(role === 'volunteer' || role === 'lider_time') && (
                 <div>
                   <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-1.5">
                     <Layers className="h-3.5 w-3.5 text-blue-400" />
-                    <span>Escolha o Time</span>
+                    <span>Selecione o seu Time *</span>
                   </label>
                   <div className="grid grid-cols-4 gap-2">
                     {TEAMS.map((t) => (
@@ -390,7 +422,7 @@ export const LoginView: React.FC = () => {
                 <div>
                   <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-1.5">
                     <Building2 className="h-3.5 w-3.5 text-blue-400" />
-                    <span>Qual ministério você lidera?</span>
+                    <span>Identificação do Ministério que Lidera *</span>
                   </label>
                   <select
                     value={ministry}
@@ -406,21 +438,22 @@ export const LoginView: React.FC = () => {
                 </div>
               )}
 
-              {/* Mensagem de orientação */}
-              <div className="rounded-2xl border border-white/5 bg-white/5 p-3 text-[11px] text-slate-400">
-                {role === 'lider_base' ? (
-                  <span>Líder Base possui acesso total. Use a senha oficial inicial: <strong>Hangout#</strong></span>
-                ) : (
-                  <span>O seu cadastro ficará com status <strong>pendente</strong> até ser aprovado pelo líder base no painel administrativo.</span>
-                )}
-              </div>
+              {/* Mensagem de orientação para perfis com aprovação */}
+              {role !== 'lider_base' && (
+                <div className="rounded-2xl border border-white/5 bg-white/5 p-3 text-[11px] text-slate-400 flex items-start gap-2">
+                  <Clock className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
+                  <span>
+                    O seu cadastro ficará <strong>pendente</strong> até a aprovação do Líder Base no Painel de Liderança. Nenhum acesso é liberado antes da aprovação.
+                  </span>
+                </div>
+              )}
 
               <button
                 type="submit"
                 disabled={loading}
                 className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3.5 text-xs font-bold text-white shadow-lg shadow-blue-600/40 hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50"
               >
-                {loading ? 'Cadastrando...' : 'Solicitar Cadastro'}
+                {loading ? 'Processando cadastro...' : (role === 'lider_base' ? 'Ativar Cadastro de Líder Base' : 'Enviar Solicitação de Cadastro')}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>

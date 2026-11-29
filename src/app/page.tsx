@@ -82,8 +82,6 @@ function DashboardContent() {
       <div className="flex flex-1 flex-col min-w-0">
         <Topbar 
           onOpenSidebar={() => setIsSidebarOpen(true)}
-          onOpenNewService={() => setActiveTab('services')}
-          onOpenVisitorCard={() => setActiveTab('visitors')}
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">

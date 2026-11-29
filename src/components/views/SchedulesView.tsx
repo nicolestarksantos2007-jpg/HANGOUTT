@@ -266,11 +266,10 @@ export const SchedulesView: React.FC = () => {
   // Filtragem das escalas
   const filteredSchedules = useMemo(() => {
     return schedules.filter((s) => {
-      // 1. REGRA FUNDAMENTAL PARA VOLUNTÁRIOS:
-      // O voluntário só poderá acessar as escalas referentes às datas em que estiver escalado para servir!
-      if (isVolunteer) {
-        const isScheduled = currentVolunteerId && s.volunteer_ids && s.volunteer_ids.includes(currentVolunteerId);
-        if (!isScheduled) return false;
+      // 1. REGRA PARA VOLUNTÁRIOS:
+      // Voluntários podem consultar as escalas do seu time em modo somente leitura
+      if (isVolunteer && userTeam) {
+        if (s.team !== userTeam) return false;
       }
 
       // 2. REGRA PARA LÍDER DE TIME:
@@ -429,11 +428,10 @@ export const SchedulesView: React.FC = () => {
         <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-blue-900 leading-relaxed">
           <p className="font-bold flex items-center gap-1.5 text-blue-950 mb-1">
             <Sparkles className="h-4 w-4 text-blue-600" />
-            Suas Datas de Serviço Autorizadas
+            Consulta de Escalas do {userTeam || 'Seu Time'} (Modo Leitura)
           </p>
           <p>
-            Você está visualizando exclusivamente as datas em que o líder do seu time escalou você para servir. 
-            Em cada data escalada, seu acesso às informações e cultos correspondentes é liberado automaticamente.
+            Você pode consultar as datas, horários e voluntários escalados para os cultos do seu time. A edição e criação de escalas é exclusiva da liderança.
           </p>
         </div>
       )}
