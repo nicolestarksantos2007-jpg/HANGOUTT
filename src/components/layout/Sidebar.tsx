@@ -52,7 +52,7 @@ const ALL_NAV_ITEMS: NavItem[] = [
     key: 'volunteers', 
     label: 'Voluntários', 
     icon: Users,
-    allowedRoles: ['lider_base']
+    allowedRoles: ['lider_base', 'lider_time']
   },
   { 
     key: 'integration', 
@@ -178,8 +178,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           })}
         </nav>
 
-        {/* Acesso Rápido ao Link de Voluntários para Líder Base */}
-        {userRole === 'lider_base' && (
+        {/* Acesso Rápido ao Link de Voluntários para Líder Base e Líder de Time */}
+        {(userRole === 'lider_base' || userRole === 'lider_time') && (
           <div className="px-4 pb-2">
             <button
               onClick={() => {

@@ -14,6 +14,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({ onOpenSidebar }) => {
   const { activeTab, setActiveTab } = useHangout();
   const { profile } = useAuth();
   const isBaseLeader = profile?.role === 'lider_base';
+  const isTeamLeader = profile?.role === 'lider_time';
 
   const handleNav = (tab: HangoutPageKey) => {
     setActiveTab(tab);
@@ -58,8 +59,8 @@ export const MobileNav: React.FC<MobileNavProps> = ({ onOpenSidebar }) => {
           <span className="mt-0.5 text-[10px] font-medium">Visitantes</span>
         </button>
 
-        {/* Voluntários - Exclusivo para Líder Base */}
-        {isBaseLeader && (
+        {/* Voluntários - Líder Base e Líder de Time */}
+        {(isBaseLeader || isTeamLeader) && (
           <button
             onClick={() => handleNav('volunteers')}
             className={`flex flex-col items-center justify-center rounded-xl px-2.5 py-1 transition-colors ${

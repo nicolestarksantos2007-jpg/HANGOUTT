@@ -76,7 +76,7 @@ function DashboardContent() {
           {activeTab === 'dashboard' && profile?.role === 'lider_base' && <DashboardView />}
           {activeTab === 'services' && <ServicesView />}
           {(activeTab === 'visitors' || activeTab === 'visitor_card') && <VisitorsView />}
-          {(activeTab === 'volunteers' || activeTab === 'ministries') && profile?.role === 'lider_base' && <VolunteersView />}
+          {(activeTab === 'volunteers' || activeTab === 'ministries') && (profile?.role === 'lider_base' || profile?.role === 'lider_time') && <VolunteersView />}
           {activeTab === 'integration' && profile?.role === 'lider_base' && <IntegrationView />}
           {activeTab === 'user_admin' && profile?.role === 'lider_base' && <UserAdminView />}
         </main>

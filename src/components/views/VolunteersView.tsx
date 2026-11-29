@@ -62,7 +62,7 @@ export const VolunteersView: React.FC = () => {
     setEditingVolunteer(null);
     setFullName('');
     setPhone('');
-    setTeam('');
+    setTeam(isTeamLeader && userTeam ? userTeam : '');
     setMinistry('Hangout');
     setIsModalOpen(true);
   };
@@ -163,16 +163,16 @@ export const VolunteersView: React.FC = () => {
     });
   }, [volunteers, searchTerm, selectedTeamFilter, selectedMinistryFilter]);
 
-  // Se não for Líder Base, exibe tela de acesso restrito
-  if (!isBaseLeader) {
+  // Se não for Líder Base nem Líder de Time, exibe tela de acesso restrito
+  if (!isBaseLeader && !isTeamLeader) {
     return (
       <div className="flex flex-col items-center justify-center p-12 text-center rounded-3xl bg-white border border-slate-200">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 mb-4">
           <ShieldCheck className="h-7 w-7" />
         </div>
-        <h3 className="text-lg font-black text-slate-900">Acesso Restrito ao Líder Base</h3>
+        <h3 className="text-lg font-black text-slate-900">Acesso Restrito à Liderança</h3>
         <p className="text-xs text-slate-500 mt-1.5 max-w-md">
-          A gestão e o cadastro de voluntários são de acesso exclusivo para a Liderança Base.
+          A gestão e o cadastro de voluntários são de acesso exclusivo para Líderes Base e Líderes de Time.
         </p>
       </div>
     );
