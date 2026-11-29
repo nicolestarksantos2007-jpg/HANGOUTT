@@ -6,6 +6,7 @@ import {
   Ministry, 
   Volunteer, 
   ServiceVisitor, 
+  Schedule,
   DashboardMetrics,
   HangoutPageKey,
   ServiceStatus
@@ -16,10 +17,21 @@ import {
   fetchMinistries, 
   fetchVolunteers, 
   fetchVisitors, 
+  fetchSchedules,
+  createSchedule as apiCreateSchedule,
+  updateSchedule as apiUpdateSchedule,
+  deleteSchedule as apiDeleteSchedule,
   createService as apiCreateService,
+  updateService as apiUpdateService,
+  deleteService as apiDeleteService,
   updateServiceStatus as apiUpdateServiceStatus,
   createVolunteer as apiCreateVolunteer,
-  createVisitor as apiCreateVisitor
+  updateVolunteer as apiUpdateVolunteer,
+  deleteVolunteer as apiDeleteVolunteer,
+  createVisitor as apiCreateVisitor,
+  updateVisitor as apiUpdateVisitor,
+  archiveVisitor as apiArchiveVisitor,
+  deleteVisitor as apiDeleteVisitor
 } from '@/lib/supabase/service';
 
 interface HangoutContextType {
@@ -30,19 +42,34 @@ interface HangoutContextType {
   ministries: Ministry[];
   volunteers: Volunteer[];
   visitors: ServiceVisitor[];
+  schedules: Schedule[];
   metrics: DashboardMetrics;
+  selectedMonth: string;
+  setSelectedMonth: (m: string) => void;
   refreshData: () => Promise<void>;
   
   // Ações de Cultos
   addService: (service: Omit<Service, 'id' | 'created_at'>) => Promise<void>;
+  updateService: (id: string, updates: Partial<Service>) => Promise<void>;
+  deleteService: (id: string) => Promise<void>;
   approveService: (id: string, reviewerId?: string) => Promise<void>;
   returnService: (id: string, reason: string, reviewerId?: string) => Promise<void>;
+
+  // Ações de Escalas
+  addSchedule: (schedule: Omit<Schedule, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
+  updateSchedule: (id: string, updates: Partial<Schedule>) => Promise<void>;
+  deleteSchedule: (id: string) => Promise<void>;
   
-  // Ações de Voluntários e Ministérios
+  // Ações de Voluntários
   addVolunteer: (volunteer: Omit<Volunteer, 'id' | 'created_at' | 'ministries'>, ministryIds?: string[]) => Promise<void>;
+  updateVolunteer: (id: string, updates: Partial<Volunteer>) => Promise<void>;
+  deleteVolunteer: (id: string) => Promise<void>;
   
   // Ações da Ficha do Visitante
   addVisitor: (visitor: Omit<ServiceVisitor, 'id' | 'created_at'>) => Promise<void>;
+  updateVisitor: (id: string, updates: Partial<ServiceVisitor>) => Promise<void>;
+  archiveVisitor: (id: string, isArchived: boolean) => Promise<void>;
+  deleteVisitor: (id: string) => Promise<void>;
 }
 
 const HangoutContext = createContext<HangoutContextType | undefined>(undefined);
@@ -50,11 +77,13 @@ const HangoutContext = createContext<HangoutContextType | undefined>(undefined);
 export function HangoutProvider({ children }: { children: React.ReactNode }) {
   const [activeTab, setActiveTab] = useState<HangoutPageKey>('dashboard');
   const [loading, setLoading] = useState<boolean>(true);
+  const [selectedMonth, setSelectedMonth] = useState<string>('all');
   
   const [services, setServices] = useState<Service[]>([]);
   const [ministries, setMinistries] = useState<Ministry[]>([]);
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [visitors, setVisitors] = useState<ServiceVisitor[]>([]);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [metrics, setMetrics] = useState<DashboardMetrics>({
     totalNewPeople: 0,
     totalVisitors: 0,
@@ -63,6 +92,7 @@ export function HangoutProvider({ children }: { children: React.ReactNode }) {
     totalBaptismDecisions: 0,
     totalServicesCount: 0,
     totalAttendance: 0,
+    totalMembersAttendance: 0,
     distinctVolunteersServed: 0,
     totalVolunteerParticipations: 0,
     monthlyGrowth: { visitorsGrowthPct: 0, attendanceGrowthPct: 0, decisionsGrowthPct: 0, volunteersGrowthPct: 0 },
@@ -77,13 +107,15 @@ export function HangoutProvider({ children }: { children: React.ReactNode }) {
         servList, 
         minList, 
         volList, 
-        visList
+        visList,
+        schedList
       ] = await Promise.all([
-        fetchDashboardMetrics(),
+        fetchDashboardMetrics(selectedMonth),
         fetchServices(),
         fetchMinistries(),
         fetchVolunteers(),
-        fetchVisitors()
+        fetchVisitors(true), // Inclui todos para filtrar na view
+        fetchSchedules()
       ]);
 
       setMetrics(dashMetrics);
@@ -91,12 +123,13 @@ export function HangoutProvider({ children }: { children: React.ReactNode }) {
       setMinistries(minList);
       setVolunteers(volList);
       setVisitors(visList);
+      setSchedules(schedList);
     } catch (err) {
       console.error('Erro ao carregar dados do Hangout:', err);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedMonth]);
 
   useEffect(() => {
     refreshData();
@@ -105,6 +138,18 @@ export function HangoutProvider({ children }: { children: React.ReactNode }) {
   // Handler: Criar Culto
   const addService = async (service: Omit<Service, 'id' | 'created_at'>) => {
     await apiCreateService(service);
+    await refreshData();
+  };
+
+  // Handler: Editar Culto
+  const updateService = async (id: string, updates: Partial<Service>) => {
+    await apiUpdateService(id, updates);
+    await refreshData();
+  };
+
+  // Handler: Excluir Culto
+  const deleteService = async (id: string) => {
+    await apiDeleteService(id);
     await refreshData();
   };
 
@@ -126,9 +171,55 @@ export function HangoutProvider({ children }: { children: React.ReactNode }) {
     await refreshData();
   };
 
+  // Handler: Atualizar Voluntário
+  const updateVolunteer = async (id: string, updates: Partial<Volunteer>) => {
+    await apiUpdateVolunteer(id, updates);
+    await refreshData();
+  };
+
+  // Handler: Excluir Voluntário
+  const deleteVolunteer = async (id: string) => {
+    await apiDeleteVolunteer(id);
+    await refreshData();
+  };
+
   // Handler: Cadastrar Ficha de Visitante
   const addVisitor = async (visitor: Omit<ServiceVisitor, 'id' | 'created_at'>) => {
     await apiCreateVisitor(visitor);
+    await refreshData();
+  };
+
+  // Handler: Atualizar Ficha de Visitante
+  const updateVisitor = async (id: string, updates: Partial<ServiceVisitor>) => {
+    await apiUpdateVisitor(id, updates);
+    await refreshData();
+  };
+
+  // Handler: Arquivar/Restaurar Visitante
+  const archiveVisitor = async (id: string, isArchived: boolean) => {
+    await apiArchiveVisitor(id, isArchived);
+    await refreshData();
+  };
+
+  // Handler: Excluir Visitante
+  const deleteVisitor = async (id: string) => {
+    await apiDeleteVisitor(id);
+    await refreshData();
+  };
+
+  // Handlers: Escalas
+  const addSchedule = async (schedule: Omit<Schedule, 'id' | 'created_at' | 'updated_at'>) => {
+    await apiCreateSchedule(schedule);
+    await refreshData();
+  };
+
+  const updateSchedule = async (id: string, updates: Partial<Schedule>) => {
+    await apiUpdateSchedule(id, updates);
+    await refreshData();
+  };
+
+  const deleteSchedule = async (id: string) => {
+    await apiDeleteSchedule(id);
     await refreshData();
   };
 
@@ -141,13 +232,26 @@ export function HangoutProvider({ children }: { children: React.ReactNode }) {
       ministries,
       volunteers,
       visitors,
+      schedules,
       metrics,
+      selectedMonth,
+      setSelectedMonth,
       refreshData,
       addService,
+      updateService,
+      deleteService,
       approveService,
       returnService,
+      addSchedule,
+      updateSchedule,
+      deleteSchedule,
       addVolunteer,
-      addVisitor
+      updateVolunteer,
+      deleteVolunteer,
+      addVisitor,
+      updateVisitor,
+      archiveVisitor,
+      deleteVisitor
     }}>
       {children}
     </HangoutContext.Provider>

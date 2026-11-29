@@ -1,492 +1,632 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useHangout } from '@/context/HangoutContext';
 import { useAuth } from '@/context/AuthContext';
+import { Volunteer } from '@/types/hangout';
 import { 
   Users, 
   Plus, 
   Search, 
-  Shield, 
-  Award, 
-  Calendar, 
+  Filter, 
   Layers, 
-  X, 
+  Building2, 
   Phone, 
-  Mail, 
   Trash2, 
+  Edit2, 
   AlertTriangle, 
-  Loader2, 
   CheckCircle2, 
-  AlertCircle 
+  X, 
+  Loader2,
+  Sparkles,
+  ShieldCheck
 } from 'lucide-react';
-import { Volunteer } from '@/types/hangout';
 
 const TEAMS = ['Time 1', 'Time 2', 'Time 3', 'Time 4'];
 
 export const VolunteersView: React.FC = () => {
-  const { volunteers, ministries, addVolunteer, refreshData } = useHangout();
+  const { volunteers, ministries, addVolunteer, updateVolunteer, deleteVolunteer, refreshData } = useHangout();
   const { profile } = useAuth();
 
-  const isTeamLeader = profile?.role === 'lider_time';
   const isBaseLeader = profile?.role === 'lider_base';
+  const isTeamLeader = profile?.role === 'lider_time';
+  const isMinistryLeader = profile?.role === 'lider_ministerio';
 
+  const userMinistry = profile?.ministry || 'Hangout';
+  const userTeam = profile?.team || 'Time 1';
+
+  // Sub-abas de visualização
+  const [viewMode, setViewMode] = useState<'all' | 'by_team' | 'by_ministry' | 'ministries_overview'>('all');
+  
+  // Filtros ativos
+  const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>(isTeamLeader ? userTeam : 'all');
+  const [selectedMinistryFilter, setSelectedMinistryFilter] = useState<string>(isMinistryLeader ? userMinistry : 'all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>(
-    isTeamLeader && profile?.team ? profile.team : 'all'
-  );
+
+  // Modal de Criação / Edição
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingVolunteer, setEditingVolunteer] = useState<Volunteer | null>(null);
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [team, setTeam] = useState<string>(isTeamLeader ? userTeam : 'Time 1');
+  const [ministry, setMinistry] = useState<string>(isMinistryLeader ? userMinistry : 'Hangout');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Modal de Confirmação de Exclusão
   const [volunteerToDelete, setVolunteerToDelete] = useState<Volunteer | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
-  // Form State
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [team, setTeam] = useState<string>(isTeamLeader && profile?.team ? profile.team : 'Time 1');
-  const [selectedMinistries, setSelectedMinistries] = useState<string[]>([]);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const toggleMinistry = (minId: string) => {
-    setSelectedMinistries(prev =>
-      prev.includes(minId) ? prev.filter(m => m !== minId) : [...prev, minId]
-    );
+  // Abrir Modal de Criação
+  const handleOpenCreateModal = () => {
+    setEditingVolunteer(null);
+    setFullName('');
+    setPhone('');
+    setTeam(isTeamLeader ? userTeam : 'Time 1');
+    setMinistry(isMinistryLeader ? userMinistry : 'Hangout');
+    setIsModalOpen(true);
   };
 
-  const filtered = volunteers.filter(v => {
-    const matchesSearch = 
-      v.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (v.email && v.email.toLowerCase().includes(searchTerm.toLowerCase()));
+  // Abrir Modal de Edição
+  const handleOpenEditModal = (v: Volunteer) => {
+    setEditingVolunteer(v);
+    setFullName(v.full_name);
+    setPhone(v.phone || '');
+    setTeam(v.team || 'Time 1');
+    setMinistry(v.ministry || v.ministries?.[0] || 'Hangout');
+    setIsModalOpen(true);
+  };
 
-    let matchesTeam = true;
-    if (isTeamLeader && profile?.team) {
-      matchesTeam = v.team === profile.team;
-    } else if (selectedTeamFilter !== 'all') {
-      matchesTeam = v.team === selectedTeamFilter;
+  // Salvar Voluntário (Criar ou Atualizar)
+  const handleSubmitVolunteer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fullName.trim()) {
+      alert('Por favor, informe o nome completo do voluntário.');
+      return;
     }
 
-    return matchesSearch && matchesTeam;
-  });
+    try {
+      setIsSubmitting(true);
+      if (editingVolunteer) {
+        await updateVolunteer(editingVolunteer.id, {
+          full_name: fullName.trim(),
+          phone: phone.trim() || undefined,
+          team,
+          ministry,
+          ministries: [ministry]
+        });
+        setFeedback({ message: `Voluntário ${fullName} atualizado com sucesso!`, type: 'success' });
+      } else {
+        await addVolunteer({
+          full_name: fullName.trim(),
+          phone: phone.trim() || undefined,
+          team,
+          ministry,
+          status: 'active'
+        });
+        setFeedback({ message: `Voluntário ${fullName} cadastrado com sucesso!`, type: 'success' });
+      }
 
+      setIsModalOpen(false);
+      await refreshData();
+    } catch (err: any) {
+      console.error(err);
+      setFeedback({ message: err.message || 'Erro ao salvar voluntário.', type: 'error' });
+    } finally {
+      setIsSubmitting(false);
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
+  // Excluir Voluntário
   const handleDeleteVolunteer = async () => {
-    if (!volunteerToDelete || !profile?.id) return;
+    if (!volunteerToDelete) return;
     try {
       setIsDeleting(true);
-      const res = await fetch('/api/admin/users', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          profileId: volunteerToDelete.profile_id || volunteerToDelete.id,
-          currentUserId: profile.id
-        })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setFeedback({ 
-          message: data.message || `Voluntário ${volunteerToDelete.full_name} removido com sucesso.`, 
-          type: 'success' 
-        });
-        setVolunteerToDelete(null);
-        await refreshData();
-      } else {
-        setFeedback({ message: data.error || 'Erro ao remover voluntário.', type: 'error' });
-      }
-    } catch (err) {
-      setFeedback({ message: 'Erro de conexão ao remover voluntário.', type: 'error' });
+      await deleteVolunteer(volunteerToDelete.id);
+      setFeedback({ message: `Voluntário ${volunteerToDelete.full_name} removido com sucesso.`, type: 'success' });
+      setVolunteerToDelete(null);
+      await refreshData();
+    } catch (err: any) {
+      setFeedback({ message: err.message || 'Erro ao excluir voluntário.', type: 'error' });
     } finally {
       setIsDeleting(false);
       setTimeout(() => setFeedback(null), 4000);
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      setIsSubmitting(true);
-      await addVolunteer({
-        full_name: fullName,
-        phone,
-        email,
-        team,
-        status: 'active'
-      }, selectedMinistries);
-      setIsModalOpen(false);
-      setFullName('');
-      setPhone('');
-      setEmail('');
-      setTeam(isTeamLeader && profile?.team ? profile.team : 'Time 1');
-      setSelectedMinistries([]);
-    } catch (err) {
-      console.error(err);
-      alert('Erro ao cadastrar voluntário.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  // Filtragem dos Voluntários com escopos de permissão
+  const filteredVolunteers = useMemo(() => {
+    return volunteers.filter(v => {
+      // 1. Escopo restrito do Líder de Ministério
+      if (isMinistryLeader) {
+        const matchesMin = v.ministry === userMinistry || v.ministries?.includes(userMinistry);
+        if (!matchesMin) return false;
+      }
+
+      // 2. Escopo restrito do Líder de Time
+      if (isTeamLeader && !isBaseLeader) {
+        if (v.team !== userTeam) return false;
+      }
+
+      // 3. Filtro por Busca
+      const matchesSearch = 
+        v.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (v.phone && v.phone.includes(searchTerm));
+
+      // 4. Filtro por Time
+      const matchesTeam = selectedTeamFilter === 'all' || v.team === selectedTeamFilter;
+
+      // 5. Filtro por Ministério
+      const matchesMinistry = 
+        selectedMinistryFilter === 'all' || 
+        v.ministry === selectedMinistryFilter || 
+        v.ministries?.includes(selectedMinistryFilter);
+
+      return matchesSearch && matchesTeam && matchesMinistry;
+    });
+  }, [volunteers, isMinistryLeader, userMinistry, isTeamLeader, isBaseLeader, userTeam, searchTerm, selectedTeamFilter, selectedMinistryFilter]);
 
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
-      {/* Alerta de Feedback */}
-      {feedback && (
-        <div className={`flex items-center gap-2.5 rounded-2xl p-4 text-xs font-semibold ${
-          feedback.type === 'success' 
-            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' 
-            : 'bg-rose-50 text-rose-800 border border-rose-200'
-        }`}>
-          {feedback.type === 'success' ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
-          <span>{feedback.message}</span>
-        </div>
-      )}
-
-      {/* Top Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      {/* Cabeçalho */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-xl font-black text-slate-900 sm:text-2xl">Base Geral de Voluntários</h2>
-            {isTeamLeader && (
-              <span className="rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-800 border border-amber-200">
-                Seu Time: {profile?.team}
+            <h2 className="text-xl font-black text-slate-900 sm:text-2xl">Gestão de Voluntários & Ministérios</h2>
+            {isMinistryLeader ? (
+              <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-bold text-purple-800 border border-purple-200">
+                Líder do Ministério: {userMinistry}
+              </span>
+            ) : isTeamLeader ? (
+              <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-800">
+                Líder: {userTeam}
+              </span>
+            ) : (
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                Base Geral
               </span>
             )}
           </div>
           <p className="text-xs text-slate-500">
-            {isTeamLeader 
-              ? `Visualizando e gerenciando voluntários vinculados ao ${profile?.team}`
-              : 'Histórico de serviço, time escalado, ministérios e contatos da equipe Hangout'}
+            Base completa de voluntários, organização por times e coordenação dos 10 ministérios
           </p>
         </div>
 
         <button
-          onClick={() => setIsModalOpen(true)}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-blue-600/20 transition-all hover:bg-blue-700 active:scale-95"
+          onClick={handleOpenCreateModal}
+          className="flex items-center gap-2 rounded-2xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-600/30 hover:bg-blue-700 active:scale-95 transition-all"
         >
           <Plus className="h-4 w-4" />
           <span>Cadastrar Voluntário</span>
         </button>
       </div>
 
-      {/* Barra de Filtros */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Buscar voluntário por nome ou e-mail..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-xs font-medium text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
-          />
+      {/* Alerta de Feedback */}
+      {feedback && (
+        <div className={`flex items-center gap-2 rounded-2xl p-4 text-xs font-bold animate-in fade-in duration-200 ${
+          feedback.type === 'success' 
+            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' 
+            : 'bg-rose-50 text-rose-800 border border-rose-200'
+        }`}>
+          {feedback.type === 'success' ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <AlertTriangle className="h-4 w-4 text-rose-600" />}
+          <span>{feedback.message}</span>
         </div>
+      )}
 
-        {isTeamLeader ? (
-          <div className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
-            <Layers className="h-3.5 w-3.5 text-amber-600" />
-            <span>Seu Time: {profile?.team}</span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-slate-400" />
-            <select
-              value={selectedTeamFilter}
-              onChange={(e) => setSelectedTeamFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 focus:border-blue-500 focus:outline-none"
+      {/* Navegação de Sub-Abas na Gestão de Voluntários */}
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-3 overflow-x-auto">
+        <button
+          onClick={() => { setViewMode('all'); setSelectedTeamFilter('all'); setSelectedMinistryFilter('all'); }}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all shrink-0 ${
+            viewMode === 'all'
+              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <Users className="h-4 w-4" />
+          <span>Base Completa ({volunteers.length})</span>
+        </button>
+
+        {!isMinistryLeader && (
+          <button
+            onClick={() => setViewMode('by_team')}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all shrink-0 ${
+              viewMode === 'by_team'
+                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <Layers className="h-4 w-4" />
+            <span>Por Time</span>
+          </button>
+        )}
+
+        <button
+          onClick={() => setViewMode('by_ministry')}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all shrink-0 ${
+            viewMode === 'by_ministry'
+              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <Building2 className="h-4 w-4" />
+          <span>Por Ministério</span>
+        </button>
+
+        {!isMinistryLeader && !isTeamLeader && (
+          <button
+            onClick={() => setViewMode('ministries_overview')}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all shrink-0 ${
+              viewMode === 'ministries_overview'
+                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <ShieldCheck className="h-4 w-4" />
+            <span>Gestão dos 10 Ministérios</span>
+          </button>
+        )}
+      </div>
+
+      {/* Filtros Contextuais */}
+      {viewMode === 'by_team' && !isMinistryLeader && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <button
+            onClick={() => setSelectedTeamFilter('all')}
+            className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
+              selectedTeamFilter === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            Todos os Times
+          </button>
+          {TEAMS.map((t) => (
+            <button
+              key={t}
+              onClick={() => setSelectedTeamFilter(t)}
+              className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all shrink-0 ${
+                selectedTeamFilter === t ? 'bg-blue-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
             >
-              <option value="all">Todos os Times</option>
-              {TEAMS.map(t => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
+              {t} ({volunteers.filter(v => v.team === t).length})
+            </button>
+          ))}
+        </div>
+      )}
+
+      {viewMode === 'by_ministry' && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {!isMinistryLeader && (
+            <button
+              onClick={() => setSelectedMinistryFilter('all')}
+              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all shrink-0 ${
+                selectedMinistryFilter === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              Todos os Ministérios
+            </button>
+          )}
+          {ministries.map((m) => {
+            if (isMinistryLeader && m.name !== userMinistry) return null;
+            const count = volunteers.filter(v => v.ministry === m.name || v.ministries?.includes(m.name)).length;
+
+            return (
+              <button
+                key={m.id}
+                onClick={() => setSelectedMinistryFilter(m.name)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
+                  selectedMinistryFilter === m.name 
+                    ? 'bg-blue-600 text-white shadow-sm' 
+                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: m.color_hex || '#2563EB' }} />
+                <span>{m.name}</span>
+                <span className="text-[10px] opacity-80">({count})</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* SEÇÃO PRINCIPAL: LISTA / TABELA DE VOLUNTÁRIOS */}
+      {viewMode !== 'ministries_overview' && (
+        <div className="space-y-4">
+          {/* Barra de Busca e Filtro de Linha */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between shadow-xs">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Buscar por nome do voluntário ou telefone..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-4 text-xs font-medium text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="text-xs font-bold text-slate-500">
+              Total listado: <strong className="text-slate-800">{filteredVolunteers.length}</strong>
+            </div>
           </div>
-        )}
-      </div>
 
-      {/* Cards de Voluntários */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {filtered.length === 0 ? (
-          <div className="col-span-full rounded-3xl border border-dashed border-slate-300 p-12 text-center text-slate-400 bg-white">
-            <Users className="mx-auto h-10 w-10 text-slate-300" />
-            <p className="mt-2 text-sm font-bold text-slate-700">Nenhum voluntário encontrado</p>
-            <p className="text-xs text-slate-500">
-              {isTeamLeader 
-                ? `Ainda não há voluntários cadastrados no ${profile?.team}.`
-                : 'Adicione os membros que servem nos cultos do Hangout.'}
-            </p>
-          </div>
-        ) : (
-          filtered.map((volunteer) => (
-            <div key={volunteer.id} className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm hover:shadow-md transition-all">
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="font-bold text-slate-900 text-sm sm:text-base">{volunteer.full_name}</h3>
-                  <div className="mt-1 flex flex-col gap-0.5 text-xs text-slate-500">
-                    {volunteer.phone && (
-                      <span className="flex items-center gap-1">
-                        <Phone className="h-3 w-3 text-slate-400" /> {volunteer.phone}
-                      </span>
-                    )}
-                    {volunteer.email && (
-                      <span className="flex items-center gap-1">
-                        <Mail className="h-3 w-3 text-slate-400" /> {volunteer.email}
-                      </span>
-                    )}
-                    {!volunteer.phone && !volunteer.email && (
-                      <span className="text-slate-400 italic">Sem contato cadastrado</span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-col items-end gap-1.5">
-                  <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                    volunteer.status === 'active' 
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
-                      : 'bg-slate-100 text-slate-600'
-                  }`}>
-                    {volunteer.status === 'active' ? 'Ativo' : 'Inativo'}
-                  </span>
-
-                  <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-blue-700 border border-blue-200">
-                    ⚡ {volunteer.team || 'Time 1'}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {volunteer.ministries && volunteer.ministries.length > 0 ? (
-                    volunteer.ministries.map((m) => (
-                      <span key={m} className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 border border-slate-200/60">
-                        {m}
-                      </span>
-                    ))
+          {/* Tabela de Voluntários */}
+          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3.5">Nome Completo</th>
+                    <th className="px-5 py-3.5">Telefone</th>
+                    <th className="px-5 py-3.5">Time</th>
+                    <th className="px-5 py-3.5">Ministério</th>
+                    <th className="px-5 py-3.5 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredVolunteers.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-12 text-center text-slate-400">
+                        <Users className="mx-auto h-8 w-8 text-slate-300" />
+                        <p className="mt-2 text-xs font-bold text-slate-700">Nenhum voluntário encontrado</p>
+                        <p className="text-[11px] text-slate-500">Clique em "Cadastrar Voluntário" para adicionar um novo membro.</p>
+                      </td>
+                    </tr>
                   ) : (
-                    <span className="text-[10px] text-slate-400">Nenhum ministério vinculado</span>
+                    filteredVolunteers.map((v) => {
+                      const volMinistry = v.ministry || v.ministries?.[0] || 'Hangout';
+                      const minColor = ministries.find(m => m.name === volMinistry)?.color_hex || '#2563EB';
+
+                      return (
+                        <tr key={v.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="px-5 py-3.5 font-bold text-slate-900">
+                            {v.full_name}
+                          </td>
+
+                          <td className="px-5 py-3.5 text-slate-600 font-medium">
+                            {v.phone ? (
+                              <a 
+                                href={`https://wa.me/${v.phone.replace(/\D/g, '')}`} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-1.5 hover:text-blue-600"
+                              >
+                                <Phone className="h-3.5 w-3.5 text-slate-400" />
+                                <span>{v.phone}</span>
+                              </a>
+                            ) : (
+                              <span className="text-slate-400 italic">Não informado</span>
+                            )}
+                          </td>
+
+                          <td className="px-5 py-3.5 font-bold">
+                            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] text-blue-700 border border-blue-200">
+                              {v.team || 'Time 1'}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-3.5">
+                            <span 
+                              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white shadow-2xs"
+                              style={{ backgroundColor: minColor }}
+                            >
+                              {volMinistry}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-3.5 text-right space-x-1">
+                            <button
+                              onClick={() => handleOpenEditModal(v)}
+                              className="rounded-xl p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                              title="Editar voluntário"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" />
+                            </button>
+                            {(isBaseLeader || isTeamLeader) && (
+                              <button
+                                onClick={() => setVolunteerToDelete(v)}
+                                className="rounded-xl p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                                title="Excluir voluntário"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
-                </div>
-
-                {isBaseLeader && (
-                  <button
-                    onClick={() => setVolunteerToDelete(volunteer)}
-                    title={`Remover voluntário ${volunteer.full_name}`}
-                    className="flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition-all active:scale-95 shrink-0"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span className="text-[10px] font-bold hidden sm:inline">Excluir</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* Modal de Cadastro de Voluntário */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6 backdrop-blur-sm">
-          <div className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-3xl bg-white shadow-2xl overflow-hidden border border-slate-100">
-            {/* Header Fixo */}
-            <div className="flex items-center justify-between border-b border-slate-100 p-5 shrink-0 bg-white">
-              <div>
-                <h3 className="text-lg font-black text-slate-900">Cadastrar Voluntário</h3>
-                <p className="text-xs text-slate-500">Adicione um novo membro para as escalas de serviço</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {/* Form Rolável */}
-            <form id="volunteer-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
-              {/* Seleção do Time */}
-              <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-3.5">
-                <label className="text-xs font-bold uppercase text-blue-900 flex items-center gap-1.5 mb-2">
-                  <Layers className="h-4 w-4 text-blue-600" />
-                  <span>Time do Voluntário *</span>
-                </label>
-                {isTeamLeader ? (
-                  <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-xs font-bold text-amber-900 flex items-center justify-between">
-                    <span>⚡ Vinculado ao seu time: <strong>{profile?.team}</strong></span>
-                    <span className="text-[10px] bg-amber-200 text-amber-900 px-2.5 py-0.5 rounded-full font-black">
-                      Líder do Time
-                    </span>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-4 gap-2">
-                    {TEAMS.map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => setTeam(t)}
-                        className={`rounded-xl py-2 px-2 text-xs font-bold transition-all ${
-                          team === t 
-                            ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30 ring-2 ring-blue-600' 
-                            : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {t}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold uppercase text-slate-600">Nome Completo *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Nome do voluntário"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 p-2.5 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] font-bold uppercase text-slate-600">Telefone / WhatsApp</label>
-                  <input
-                    type="tel"
-                    placeholder="(00) 00000-0000"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 p-2.5 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold uppercase text-slate-600">E-mail</label>
-                  <input
-                    type="email"
-                    placeholder="email@exemplo.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 p-2.5 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold uppercase text-slate-600">Ministérios em que Serve</label>
-                <div className="mt-1.5 grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-1">
-                  {ministries.map((min) => (
-                    <label 
-                      key={min.id} 
-                      className={`flex items-center gap-2 rounded-xl border p-2 text-xs font-semibold cursor-pointer transition-all ${
-                        selectedMinistries.includes(min.id)
-                          ? 'border-blue-500 bg-blue-50/50 text-blue-900'
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedMinistries.includes(min.id)}
-                        onChange={() => toggleMinistry(min.id)}
-                        className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                      />
-                      <span className="truncate">{min.name}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            </form>
-
-            {/* Rodapé Fixo */}
-            <div className="flex items-center justify-end gap-3 border-t border-slate-100 p-4 bg-slate-50 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-white transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                form="volunteer-form"
-                disabled={isSubmitting}
-                className="rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-600/30 hover:bg-blue-700 disabled:opacity-50 transition-all active:scale-95"
-              >
-                {isSubmitting ? 'Salvando...' : 'Cadastrar Voluntário'}
-              </button>
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal de Confirmação de Exclusão de Voluntário */}
-      {volunteerToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-150">
-            <div className="bg-gradient-to-r from-rose-600 to-rose-700 p-5 text-white">
-              <div className="flex items-center gap-2.5">
-                <div className="rounded-xl bg-white/20 p-2">
-                  <AlertTriangle className="h-5 w-5 text-white" />
+      {/* VISÃO GERAL DOS 10 MINISTÉRIOS */}
+      {viewMode === 'ministries_overview' && !isMinistryLeader && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-purple-600" />
+              <span>Painel dos 10 Ministérios Oficiais</span>
+            </h3>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {ministries.map((min) => {
+              const count = volunteers.filter(v => v.ministry === min.name || v.ministries?.includes(min.name)).length;
+              return (
+                <div key={min.id} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: min.color_hex || '#2563EB' }} />
+                        <h4 className="font-black text-slate-900 text-base">{min.name}</h4>
+                      </div>
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-black text-slate-700">
+                        {count} voluntários
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs text-slate-500 leading-relaxed">
+                      {min.description}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <button
+                      onClick={() => {
+                        setViewMode('by_ministry');
+                        setSelectedMinistryFilter(min.name);
+                      }}
+                      className="font-bold text-blue-600 hover:underline"
+                    >
+                      Ver voluntários do ministério →
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Criação / Edição de Voluntário */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5 bg-slate-50/50">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-md shadow-blue-600/20">
+                  <Users className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black">Confirmar Exclusão</h3>
-                  <p className="text-[11px] text-rose-100">Exclusão permanente de cadastro de voluntário</p>
+                  <h3 className="font-black text-slate-900 text-base">
+                    {editingVolunteer ? 'Editar Voluntário' : 'Novo Voluntário'}
+                  </h3>
+                  <p className="text-xs text-slate-500">Cadastre e vincule ao time e ministério correspondente</p>
                 </div>
               </div>
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
 
-            <div className="p-6 space-y-4">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Você tem certeza que deseja remover o voluntário{' '}
-                <strong className="text-slate-900">{volunteerToDelete.full_name}</strong>?
-              </p>
-
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-1.5">
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Nome:</span>
-                  <span className="font-bold text-slate-900">{volunteerToDelete.full_name}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Time Atual:</span>
-                  <span className="font-bold text-blue-700">{volunteerToDelete.team || 'Time 1'}</span>
-                </div>
-                {volunteerToDelete.email && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500 font-medium">E-mail:</span>
-                    <span className="font-semibold text-slate-700">{volunteerToDelete.email}</span>
-                  </div>
-                )}
+            <form onSubmit={handleSubmitVolunteer} className="p-6 space-y-4">
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1">
+                  Nome Completo *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Nome completo do voluntário"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-semibold text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
               </div>
 
-              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] text-amber-800 leading-snug">
-                ⚠️ <strong>Atenção:</strong> Esta ação removerá o voluntário da base de dados e revogará seu acesso ao Hangout.
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1">
+                  Telefone / WhatsApp
+                </label>
+                <input
+                  type="tel"
+                  placeholder="(00) 00000-0000"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-semibold text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-2">
+              {/* Time */}
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1">
+                  Time ao qual pertence *
+                </label>
+                <select
+                  value={team}
+                  onChange={(e) => setTeam(e.target.value)}
+                  disabled={isTeamLeader && !isBaseLeader}
+                  className="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-bold text-slate-800 focus:border-blue-500 focus:outline-none"
+                >
+                  {TEAMS.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Ministério */}
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1">
+                  Ministério ao qual pertence *
+                </label>
+                <select
+                  value={ministry}
+                  onChange={(e) => setMinistry(e.target.value)}
+                  disabled={isMinistryLeader && !isBaseLeader}
+                  className="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-bold text-slate-800 focus:border-blue-500 focus:outline-none"
+                >
+                  {ministries.map((m) => (
+                    <option key={m.id} value={m.name}>{m.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-3 border-t border-slate-100">
                 <button
                   type="button"
-                  disabled={isDeleting}
-                  onClick={() => setVolunteerToDelete(null)}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 active:scale-95 disabled:opacity-50"
+                  onClick={() => setIsModalOpen(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
                 >
                   Cancelar
                 </button>
                 <button
-                  type="button"
-                  disabled={isDeleting}
-                  onClick={handleDeleteVolunteer}
-                  className="flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-rose-600/30 hover:bg-rose-700 active:scale-95 disabled:opacity-50"
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="rounded-xl bg-blue-600 px-5 py-2 text-xs font-bold text-white shadow-md shadow-blue-600/30 hover:bg-blue-700 disabled:opacity-50"
                 >
-                  {isDeleting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Excluindo...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Trash2 className="h-4 w-4" />
-                      <span>Sim, Excluir Voluntário</span>
-                    </>
-                  )}
+                  {isSubmitting ? 'Salvando...' : editingVolunteer ? 'Atualizar Voluntário' : 'Salvar Voluntário'}
                 </button>
               </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmação de Exclusão */}
+      {volunteerToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 mb-4">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+
+            <h3 className="font-black text-slate-900 text-lg">Excluir Voluntário</h3>
+            <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+              Tem certeza que deseja remover <strong>{volunteerToDelete.full_name}</strong> ({volunteerToDelete.team} • {volunteerToDelete.ministry})? Essa ação não pode ser desfeita.
+            </p>
+
+            <div className="mt-6 flex items-center justify-end gap-3">
+              <button
+                onClick={() => setVolunteerToDelete(null)}
+                disabled={isDeleting}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleDeleteVolunteer}
+                disabled={isDeleting}
+                className="flex items-center gap-1.5 rounded-xl bg-rose-600 px-5 py-2 text-xs font-bold text-white shadow-md shadow-rose-600/30 hover:bg-rose-700 disabled:opacity-50"
+              >
+                {isDeleting && <Loader2 className="h-3 w-3 animate-spin" />}
+                <span>Excluir Voluntário</span>
+              </button>
             </div>
           </div>
         </div>

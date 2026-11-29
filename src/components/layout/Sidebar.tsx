@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useHangout } from '@/context/HangoutContext';
 import { useAuth } from '@/context/AuthContext';
 import { HangoutPageKey, UserRole } from '@/types/hangout';
@@ -16,7 +16,9 @@ import {
   Flame,
   ShieldCheck,
   LogOut,
-  Sparkles
+  Sparkles,
+  Share2,
+  CalendarDays
 } from 'lucide-react';
 
 interface NavItem {
@@ -41,36 +43,30 @@ const ALL_NAV_ITEMS: NavItem[] = [
     allowedRoles: ['lider_base', 'lider_time', 'volunteer']
   },
   { 
-    key: 'visitor_card', 
-    label: 'Ficha do Visitante', 
-    icon: ClipboardList, 
-    badge: 'Acolhimento',
+    key: 'schedules', 
+    label: 'Escalas', 
+    icon: CalendarDays,
+    badge: 'Cultos',
     allowedRoles: ['lider_base', 'lider_time', 'volunteer']
   },
   { 
     key: 'volunteers', 
     label: 'Voluntários', 
     icon: Users,
-    allowedRoles: ['lider_base', 'lider_time']
+    allowedRoles: ['lider_base', 'lider_time', 'lider_ministerio']
   },
   { 
-    key: 'ministries', 
-    label: 'Ministérios (10)', 
-    icon: Building2,
+    key: 'visitors', 
+    label: 'Visitantes', 
+    icon: ClipboardList, 
+    badge: 'Contatos',
     allowedRoles: ['lider_base', 'lider_time', 'volunteer']
   },
   { 
-    key: 'reports', 
-    label: 'Relatórios Mensais', 
-    icon: BarChart3,
-    allowedRoles: ['lider_base', 'lider_time']
-  },
-  { 
-    key: 'approvals', 
-    label: 'Aprovação de Cultos', 
-    icon: CheckSquare, 
-    badge: 'Líder',
-    allowedRoles: ['lider_base']
+    key: 'integration', 
+    label: 'Integração', 
+    icon: Sparkles,
+    allowedRoles: ['lider_base', 'lider_time', 'volunteer']
   },
   { 
     key: 'user_admin', 
@@ -101,11 +97,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     onClose();
   };
 
+  const [copiedVolLink, setCopiedVolLink] = useState(false);
+
   const roleBadgeText = 
     userRole === 'lider_base' 
       ? '👑 Líder Base' 
       : userRole === 'lider_time' 
       ? `⚡ Líder • ${profile?.team || 'Time'}` 
+      : userRole === 'lider_ministerio'
+      ? `🎯 Líder • ${profile?.ministry || 'Ministério'}`
       : `🛡️ Voluntário • ${profile?.team || 'Time'}`;
 
   return (
@@ -127,9 +127,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         {/* Brand Header */}
         <div className="flex h-20 items-center justify-between border-b border-white/10 px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-700 to-blue-500 shadow-lg shadow-blue-600/30">
-              <Flame className="h-6 w-6 text-white" />
-            </div>
+            <img
+              src="/hangout-logo.jpg"
+              alt="Hangout Logo"
+              className="h-11 w-11 rounded-2xl object-cover border border-white/20 shadow-lg shadow-blue-600/30"
+            />
             <div>
               <h1 className="text-xl font-bold tracking-tight text-white">HANGOUT</h1>
               <p className="text-xs font-medium text-blue-300">Gestão de Cultos & Vidas</p>
@@ -183,6 +185,31 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             );
           })}
         </nav>
+
+        {/* Acesso Rápido ao Link de Voluntários para Líderes */}
+        {(userRole === 'lider_base' || userRole === 'lider_time') && (
+          <div className="px-4 pb-2">
+            <button
+              onClick={() => {
+                if (typeof window !== 'undefined') {
+                  navigator.clipboard.writeText(`${window.location.origin}/voluntario`);
+                  setCopiedVolLink(true);
+                  setTimeout(() => setCopiedVolLink(false), 2500);
+                }
+              }}
+              className="flex w-full items-center justify-between rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5 text-xs font-semibold text-blue-200 hover:bg-white/10 hover:text-white transition-all group"
+              title="Copiar link do portal de voluntários (/voluntario) para enviar no grupo"
+            >
+              <div className="flex items-center gap-2">
+                <Share2 className="h-4 w-4 text-blue-400 group-hover:scale-110 transition-transform" />
+                <span>Link Voluntários</span>
+              </div>
+              <span className="text-[10px] font-bold text-blue-400">
+                {copiedVolLink ? '✓ Copiado!' : 'Copiar'}
+              </span>
+            </button>
+          </div>
+        )}
 
         {/* Footer com Informações do Usuário Logado e Logout */}
         <div className="border-t border-white/10 p-4">

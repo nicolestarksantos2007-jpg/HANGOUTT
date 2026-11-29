@@ -17,7 +17,8 @@ interface AuthContextType {
     password: string, 
     role: UserRole, 
     team?: string,
-    email?: string
+    email?: string,
+    ministry?: string
   ) => Promise<{ error: string | null; message?: string; status?: UserStatus }>;
   signOut: () => Promise<void>;
   getAllProfiles: () => Promise<UserProfile[]>;
@@ -170,7 +171,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     password: string, 
     role: UserRole, 
     team?: string,
-    email?: string
+    email?: string,
+    ministry?: string
   ) => {
     try {
       const res = await fetch('/api/auth/register', {
@@ -181,6 +183,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           password,
           role,
           team,
+          ministry,
           email: email?.trim()
         })
       });
