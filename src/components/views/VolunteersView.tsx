@@ -39,17 +39,17 @@ export const VolunteersView: React.FC = () => {
   const [viewMode, setViewMode] = useState<'all' | 'by_team' | 'by_ministry' | 'ministries_overview'>('all');
   
   // Filtros ativos
-  const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>(isTeamLeader ? userTeam : 'all');
-  const [selectedMinistryFilter, setSelectedMinistryFilter] = useState<string>(isMinistryLeader ? userMinistry : 'all');
+  const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>('all');
+  const [selectedMinistryFilter, setSelectedMinistryFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Modal de Criação / Edição
+  // Modal de Criação / Edição (Time é opcional: sem time para apenas ministério)
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingVolunteer, setEditingVolunteer] = useState<Volunteer | null>(null);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
-  const [team, setTeam] = useState<string>(isTeamLeader ? userTeam : 'Time 1');
-  const [ministry, setMinistry] = useState<string>(isMinistryLeader ? userMinistry : 'Hangout');
+  const [team, setTeam] = useState<string>('');
+  const [ministry, setMinistry] = useState<string>('Hangout');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Modal de Confirmação de Exclusão
@@ -57,13 +57,13 @@ export const VolunteersView: React.FC = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
-  // Abrir Modal de Criação
+  // Abrir Modal de Criação (Apenas Nome e Ministério obrigatórios, Time opcional)
   const handleOpenCreateModal = () => {
     setEditingVolunteer(null);
     setFullName('');
     setPhone('');
-    setTeam(isTeamLeader ? userTeam : 'Time 1');
-    setMinistry(isMinistryLeader ? userMinistry : 'Hangout');
+    setTeam('');
+    setMinistry('Hangout');
     setIsModalOpen(true);
   };
 
@@ -72,7 +72,7 @@ export const VolunteersView: React.FC = () => {
     setEditingVolunteer(v);
     setFullName(v.full_name);
     setPhone(v.phone || '');
-    setTeam(v.team || 'Time 1');
+    setTeam(v.team || '');
     setMinistry(v.ministry || v.ministries?.[0] || 'Hangout');
     setIsModalOpen(true);
   };
@@ -87,11 +87,13 @@ export const VolunteersView: React.FC = () => {
 
     try {
       setIsSubmitting(true);
+      const cleanTeam = team && team.trim() !== '' && team !== 'Sem time' ? team.trim() : undefined;
+
       if (editingVolunteer) {
         await updateVolunteer(editingVolunteer.id, {
           full_name: fullName.trim(),
           phone: phone.trim() || undefined,
-          team,
+          team: cleanTeam,
           ministry,
           ministries: [ministry]
         });
@@ -100,7 +102,7 @@ export const VolunteersView: React.FC = () => {
         await addVolunteer({
           full_name: fullName.trim(),
           phone: phone.trim() || undefined,
-          team,
+          team: cleanTeam,
           ministry,
           status: 'active'
         });
@@ -135,29 +137,23 @@ export const VolunteersView: React.FC = () => {
     }
   };
 
-  // Filtragem dos Voluntários com escopos de permissão
+  // Filtragem dos Voluntários
   const filteredVolunteers = useMemo(() => {
     return volunteers.filter(v => {
-      // 1. Escopo restrito do Líder de Ministério
-      if (isMinistryLeader) {
-        const matchesMin = v.ministry === userMinistry || v.ministries?.includes(userMinistry);
-        if (!matchesMin) return false;
-      }
-
-      // 2. Escopo restrito do Líder de Time
-      if (isTeamLeader && !isBaseLeader) {
-        if (v.team !== userTeam) return false;
-      }
-
-      // 3. Filtro por Busca
+      // 1. Busca
       const matchesSearch = 
         v.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (v.phone && v.phone.includes(searchTerm));
 
-      // 4. Filtro por Time
-      const matchesTeam = selectedTeamFilter === 'all' || v.team === selectedTeamFilter;
+      // 2. Filtro por Time
+      let matchesTeam = true;
+      if (selectedTeamFilter === 'none') {
+        matchesTeam = !v.team || v.team === 'Sem time';
+      } else if (selectedTeamFilter !== 'all') {
+        matchesTeam = v.team === selectedTeamFilter;
+      }
 
-      // 5. Filtro por Ministério
+      // 3. Filtro por Ministério
       const matchesMinistry = 
         selectedMinistryFilter === 'all' || 
         v.ministry === selectedMinistryFilter || 
@@ -165,7 +161,22 @@ export const VolunteersView: React.FC = () => {
 
       return matchesSearch && matchesTeam && matchesMinistry;
     });
-  }, [volunteers, isMinistryLeader, userMinistry, isTeamLeader, isBaseLeader, userTeam, searchTerm, selectedTeamFilter, selectedMinistryFilter]);
+  }, [volunteers, searchTerm, selectedTeamFilter, selectedMinistryFilter]);
+
+  // Se não for Líder Base, exibe tela de acesso restrito
+  if (!isBaseLeader) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12 text-center rounded-3xl bg-white border border-slate-200">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 mb-4">
+          <ShieldCheck className="h-7 w-7" />
+        </div>
+        <h3 className="text-lg font-black text-slate-900">Acesso Restrito ao Líder Base</h3>
+        <p className="text-xs text-slate-500 mt-1.5 max-w-md">
+          A gestão e o cadastro de voluntários são de acesso exclusivo para a Liderança Base.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
@@ -291,6 +302,14 @@ export const VolunteersView: React.FC = () => {
               {t} ({volunteers.filter(v => v.team === t).length})
             </button>
           ))}
+          <button
+            onClick={() => setSelectedTeamFilter('none')}
+            className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all shrink-0 ${
+              selectedTeamFilter === 'none' ? 'bg-blue-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            Apenas Ministério ({volunteers.filter(v => !v.team || v.team === 'Sem time').length})
+          </button>
         </div>
       )}
 
@@ -400,9 +419,15 @@ export const VolunteersView: React.FC = () => {
                           </td>
 
                           <td className="px-5 py-3.5 font-bold">
-                            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] text-blue-700 border border-blue-200">
-                              {v.team || 'Time 1'}
-                            </span>
+                            {v.team && v.team !== 'Sem time' ? (
+                              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] text-blue-700 border border-blue-200">
+                                {v.team}
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 border border-slate-200">
+                                🎯 Apenas Ministério
+                              </span>
+                            )}
                           </td>
 
                           <td className="px-5 py-3.5">
@@ -543,24 +568,7 @@ export const VolunteersView: React.FC = () => {
                 />
               </div>
 
-              {/* Time */}
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1">
-                  Time ao qual pertence *
-                </label>
-                <select
-                  value={team}
-                  onChange={(e) => setTeam(e.target.value)}
-                  disabled={isTeamLeader && !isBaseLeader}
-                  className="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-bold text-slate-800 focus:border-blue-500 focus:outline-none"
-                >
-                  {TEAMS.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Ministério */}
+              {/* Ministério (Obrigatório) */}
               <div>
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1">
                   Ministério ao qual pertence *
@@ -568,13 +576,32 @@ export const VolunteersView: React.FC = () => {
                 <select
                   value={ministry}
                   onChange={(e) => setMinistry(e.target.value)}
-                  disabled={isMinistryLeader && !isBaseLeader}
                   className="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-bold text-slate-800 focus:border-blue-500 focus:outline-none"
                 >
                   {ministries.map((m) => (
                     <option key={m.id} value={m.name}>{m.name}</option>
                   ))}
                 </select>
+              </div>
+
+              {/* Time (Opcional) */}
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1">
+                  Time (Opcional - selecione caso faça parte de um time)
+                </label>
+                <select
+                  value={team}
+                  onChange={(e) => setTeam(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-bold text-slate-800 focus:border-blue-500 focus:outline-none"
+                >
+                  <option value="">Sem time (Apenas Ministério)</option>
+                  {TEAMS.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Deixe "Sem time" para voluntários vinculados somente ao ministério (ex: Gestão).
+                </p>
               </div>
 
               <div className="pt-3 flex items-center justify-end gap-3 border-t border-slate-100">

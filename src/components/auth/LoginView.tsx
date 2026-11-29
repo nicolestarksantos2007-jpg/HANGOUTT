@@ -46,7 +46,7 @@ export const LoginView: React.FC = () => {
   // Signup State
   const [fullName, setFullName] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
-  const [role, setRole] = useState<UserRole>('volunteer');
+  const [role, setRole] = useState<UserRole>('lider_time');
   const [team, setTeam] = useState<string>('Time 1');
   const [ministry, setMinistry] = useState<string>('Hangout');
 
@@ -298,7 +298,7 @@ export const LoginView: React.FC = () => {
                 />
               </div>
 
-              {/* Seletor de Perfil (4 Opções Exatas) */}
+              {/* Seletor de Perfil (Apenas Líder Base e Líder de Time) */}
               <div>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-1.5">
                   <ShieldCheck className="h-3.5 w-3.5 text-blue-400" />
@@ -338,41 +338,7 @@ export const LoginView: React.FC = () => {
                     <Layers className="h-4 w-4 shrink-0 text-amber-300 mt-0.5" />
                     <div>
                       <span className="block font-black">2. Líder de Time Hangout</span>
-                      <span className="block text-[10px] text-slate-400 font-normal">Gestão exclusiva do time</span>
-                    </div>
-                  </button>
-
-                  {/* 3. Líder de Ministério */}
-                  <button
-                    type="button"
-                    onClick={() => setRole('lider_ministerio')}
-                    className={`rounded-2xl p-3 text-xs font-bold transition-all text-left flex items-start gap-2.5 ${
-                      role === 'lider_ministerio'
-                        ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
-                        : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
-                    }`}
-                  >
-                    <Building2 className="h-4 w-4 shrink-0 text-purple-300 mt-0.5" />
-                    <div>
-                      <span className="block font-black">3. Líder de Ministério</span>
-                      <span className="block text-[10px] text-slate-400 font-normal">Gestão do ministério</span>
-                    </div>
-                  </button>
-
-                  {/* 4. Voluntário Hangout */}
-                  <button
-                    type="button"
-                    onClick={() => setRole('volunteer')}
-                    className={`rounded-2xl p-3 text-xs font-bold transition-all text-left flex items-start gap-2.5 ${
-                      role === 'volunteer'
-                        ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
-                        : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
-                    }`}
-                  >
-                    <Users className="h-4 w-4 shrink-0 text-blue-300 mt-0.5" />
-                    <div>
-                      <span className="block font-black">4. Voluntário Hangout</span>
-                      <span className="block text-[10px] text-slate-400 font-normal">Escalas e cultos</span>
+                      <span className="block text-[10px] text-slate-400 font-normal">Cultos e Visitantes do Time</span>
                     </div>
                   </button>
                 </div>
@@ -386,13 +352,13 @@ export const LoginView: React.FC = () => {
                     Líder Base Hangout
                   </p>
                   <span>
-                    Acesso imediato sem necessidade de aprovação de outro usuário. Senha padrão: <strong>hangout123</strong>.
+                    Acesso imediato e irrestrito. Senha padrão: <strong>hangout123</strong>.
                   </span>
                 </div>
               )}
 
-              {/* Se for Líder de Time ou Voluntário -> Seleciona o Time (1, 2, 3 ou 4) */}
-              {(role === 'volunteer' || role === 'lider_time') && (
+              {/* Se for Líder de Time -> Seleciona o Time (1, 2, 3 ou 4) */}
+              {role === 'lider_time' && (
                 <div>
                   <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-1.5">
                     <Layers className="h-3.5 w-3.5 text-blue-400" />
@@ -417,33 +383,12 @@ export const LoginView: React.FC = () => {
                 </div>
               )}
 
-              {/* Se for Líder de Ministério -> Seleciona qual ministério lidera */}
-              {role === 'lider_ministerio' && (
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-1.5">
-                    <Building2 className="h-3.5 w-3.5 text-blue-400" />
-                    <span>Identificação do Ministério que Lidera *</span>
-                  </label>
-                  <select
-                    value={ministry}
-                    onChange={(e) => setMinistry(e.target.value)}
-                    className="w-full rounded-2xl border border-white/10 bg-[#0A192F] px-3.5 py-3 text-xs font-bold text-white focus:border-blue-500 focus:outline-none"
-                  >
-                    {MINISTRIES_LIST.map((m) => (
-                      <option key={m} value={m} className="bg-[#0A192F] text-white">
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {/* Mensagem de orientação para perfis com aprovação */}
-              {role !== 'lider_base' && (
+              {/* Mensagem de orientação para Líder de Time */}
+              {role === 'lider_time' && (
                 <div className="rounded-2xl border border-white/5 bg-white/5 p-3 text-[11px] text-slate-400 flex items-start gap-2">
                   <Clock className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
                   <span>
-                    O seu cadastro ficará <strong>pendente</strong> até a aprovação do Líder Base no Painel de Liderança. Nenhum acesso é liberado antes da aprovação.
+                    O seu cadastro ficará <strong>pendente</strong> até a aprovação exclusiva do Líder Base no Painel de Liderança. Nenhum acesso é liberado antes da aprovação.
                   </span>
                 </div>
               )}

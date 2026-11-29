@@ -12,7 +12,6 @@ import { HangoutPageKey } from '@/types/hangout';
 // Views Oficiais
 import { DashboardView } from '@/components/views/DashboardView';
 import { ServicesView } from '@/components/views/ServicesView';
-import { SchedulesView } from '@/components/views/SchedulesView';
 import { VisitorsView } from '@/components/views/VisitorsView';
 import { VolunteersView } from '@/components/views/VolunteersView';
 import { IntegrationView } from '@/components/views/IntegrationView';
@@ -29,22 +28,11 @@ function DashboardContent() {
   useEffect(() => {
     if (!profile) return;
 
-    if (profile.role === 'lider_ministerio') {
-      // Líder de ministério acessa EXCLUSIVAMENTE a aba de voluntários do seu ministério
-      if (activeTab !== 'volunteers') {
-        setActiveTab('volunteers');
-      }
-    } else if (profile.role === 'volunteer') {
-      // Voluntários acessam: Dados do Culto, Escalas, Visitantes, Integração
-      const allowedVolunteerTabs: HangoutPageKey[] = ['services', 'schedules', 'visitors', 'visitor_card', 'integration'];
-      if (!allowedVolunteerTabs.includes(activeTab)) {
+    // Líder de Time e Voluntário: acesso SOMENTE a Dados do Culto e Ficha de Visitantes
+    if (profile.role === 'volunteer' || profile.role === 'lider_time') {
+      const allowedTabs: HangoutPageKey[] = ['services', 'visitors', 'visitor_card'];
+      if (!allowedTabs.includes(activeTab)) {
         setActiveTab('services');
-      }
-    } else if (profile.role === 'lider_time') {
-      // Líder de time acessa: Dashboard, Cultos, Escalas, Voluntários (do time), Visitantes, Integração
-      const allowedLeaderTabs: HangoutPageKey[] = ['dashboard', 'services', 'schedules', 'volunteers', 'visitors', 'visitor_card', 'integration'];
-      if (!allowedLeaderTabs.includes(activeTab)) {
-        setActiveTab('dashboard');
       }
     }
   }, [profile, activeTab, setActiveTab]);
@@ -85,13 +73,12 @@ function DashboardContent() {
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          {activeTab === 'dashboard' && <DashboardView />}
+          {activeTab === 'dashboard' && profile?.role === 'lider_base' && <DashboardView />}
           {activeTab === 'services' && <ServicesView />}
-          {activeTab === 'schedules' && <SchedulesView />}
           {(activeTab === 'visitors' || activeTab === 'visitor_card') && <VisitorsView />}
-          {(activeTab === 'volunteers' || activeTab === 'ministries') && <VolunteersView />}
-          {activeTab === 'integration' && <IntegrationView />}
-          {activeTab === 'user_admin' && <UserAdminView />}
+          {(activeTab === 'volunteers' || activeTab === 'ministries') && profile?.role === 'lider_base' && <VolunteersView />}
+          {activeTab === 'integration' && profile?.role === 'lider_base' && <IntegrationView />}
+          {activeTab === 'user_admin' && profile?.role === 'lider_base' && <UserAdminView />}
         </main>
 
         {/* Navegação Mobile Inferior com Ficha Central */}

@@ -17,8 +17,7 @@ import {
   ShieldCheck,
   LogOut,
   Sparkles,
-  Share2,
-  CalendarDays
+  Share2
 } from 'lucide-react';
 
 interface NavItem {
@@ -34,26 +33,13 @@ const ALL_NAV_ITEMS: NavItem[] = [
     key: 'dashboard', 
     label: 'Dashboard Geral', 
     icon: LayoutDashboard,
-    allowedRoles: ['lider_base', 'lider_time']
+    allowedRoles: ['lider_base']
   },
   { 
     key: 'services', 
     label: 'Dados de Cultos', 
     icon: Calendar,
     allowedRoles: ['lider_base', 'lider_time', 'volunteer']
-  },
-  { 
-    key: 'schedules', 
-    label: 'Escalas', 
-    icon: CalendarDays,
-    badge: 'Cultos',
-    allowedRoles: ['lider_base', 'lider_time', 'volunteer']
-  },
-  { 
-    key: 'volunteers', 
-    label: 'Voluntários', 
-    icon: Users,
-    allowedRoles: ['lider_base', 'lider_time', 'lider_ministerio']
   },
   { 
     key: 'visitors', 
@@ -63,10 +49,16 @@ const ALL_NAV_ITEMS: NavItem[] = [
     allowedRoles: ['lider_base', 'lider_time', 'volunteer']
   },
   { 
+    key: 'volunteers', 
+    label: 'Voluntários', 
+    icon: Users,
+    allowedRoles: ['lider_base']
+  },
+  { 
     key: 'integration', 
     label: 'Integração', 
     icon: Sparkles,
-    allowedRoles: ['lider_base', 'lider_time', 'volunteer']
+    allowedRoles: ['lider_base']
   },
   { 
     key: 'user_admin', 
@@ -186,8 +178,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           })}
         </nav>
 
-        {/* Acesso Rápido ao Link de Voluntários para Líderes */}
-        {(userRole === 'lider_base' || userRole === 'lider_time') && (
+        {/* Acesso Rápido ao Link de Voluntários para Líder Base */}
+        {userRole === 'lider_base' && (
           <div className="px-4 pb-2">
             <button
               onClick={() => {

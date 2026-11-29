@@ -4,36 +4,24 @@ import React, { useState } from 'react';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { HangoutProvider, useHangout } from '@/context/HangoutContext';
 import { ServicesView } from '@/components/views/ServicesView';
-import { SchedulesView } from '@/components/views/SchedulesView';
 import { VisitorsView } from '@/components/views/VisitorsView';
-import { IntegrationView } from '@/components/views/IntegrationView';
 import { 
   Flame, 
   Calendar, 
-  CalendarDays,
   ClipboardList, 
-  Building2, 
   LogOut, 
   User, 
   Lock, 
-  Layers, 
   ArrowRight, 
-  CheckCircle2, 
   AlertCircle,
   Loader2,
-  Users,
-  Sparkles,
   Clock
 } from 'lucide-react';
 
-const TEAMS = ['Time 1', 'Time 2', 'Time 3', 'Time 4'];
-
 function VolunteerAuthForm() {
-  const { signIn, signUpUser } = useAuth();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const { signIn } = useAuth();
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
-  const [team, setTeam] = useState('Time 1');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -43,16 +31,9 @@ function VolunteerAuthForm() {
     setLoading(true);
 
     try {
-      if (mode === 'signin') {
-        const res = await signIn(fullName, password);
-        if (res.error) {
-          setErrorMsg(res.error);
-        }
-      } else {
-        const res = await signUpUser(fullName, password, 'volunteer', team);
-        if (res.error) {
-          setErrorMsg(res.error);
-        }
+      const res = await signIn(fullName, password);
+      if (res.error) {
+        setErrorMsg(res.error);
       }
     } catch (err: any) {
       setErrorMsg(err.message || 'Erro de autenticação.');
@@ -84,26 +65,9 @@ function VolunteerAuthForm() {
 
         {/* Card */}
         <div className="overflow-hidden rounded-3xl border border-white/10 bg-white/5 p-6 sm:p-8 backdrop-blur-xl shadow-2xl">
-          {/* Alternador Entrar / Cadastro */}
-          <div className="grid grid-cols-2 gap-1 rounded-2xl bg-black/40 p-1 mb-5 border border-white/10">
-            <button
-              type="button"
-              onClick={() => { setMode('signin'); setErrorMsg(null); }}
-              className={`rounded-xl py-2 text-xs font-bold transition-all ${
-                mode === 'signin' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Entrar
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMode('signup'); setErrorMsg(null); }}
-              className={`rounded-xl py-2 text-xs font-bold transition-all ${
-                mode === 'signup' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Novo Voluntário
-            </button>
+          <div className="mb-5 text-center">
+            <h2 className="text-sm font-bold text-slate-200">Acesse com suas credenciais</h2>
+            <p className="text-[11px] text-slate-400 mt-0.5">Acesso aos dados do culto e visitantes do seu time</p>
           </div>
 
           {errorMsg && (
@@ -139,38 +103,12 @@ function VolunteerAuthForm() {
               <input
                 type="password"
                 required
-                placeholder="Sua senha"
+                placeholder="Sua senha de acesso"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-1.5 w-full rounded-2xl border border-white/10 bg-black/40 px-3.5 py-3 text-sm font-semibold text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
               />
             </div>
-
-            {/* Time (no cadastro) */}
-            {mode === 'signup' && (
-              <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-1.5">
-                  <Layers className="h-3.5 w-3.5 text-blue-400" />
-                  <span>Escolha o seu Time</span>
-                </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {TEAMS.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setTeam(t)}
-                      className={`rounded-xl py-2 px-1 text-xs font-bold transition-all ${
-                        team === t
-                          ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500'
-                          : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
 
             <button
               type="submit"
@@ -184,7 +122,7 @@ function VolunteerAuthForm() {
                 </>
               ) : (
                 <>
-                  <span>{mode === 'signin' ? 'Acessar Área do Voluntário' : 'Criar Cadastro de Voluntário'}</span>
+                  <span>Acessar Área do Voluntário</span>
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}
@@ -192,7 +130,7 @@ function VolunteerAuthForm() {
           </form>
 
           <div className="mt-6 pt-4 border-t border-white/10 text-center text-[11px] text-slate-400">
-            Acesso exclusivo para voluntários: Cultos, Ficha de Visitantes e Ministérios.
+            Voluntários são gerenciados diretamente pelo Líder Base.
           </div>
         </div>
       </div>
@@ -202,7 +140,7 @@ function VolunteerAuthForm() {
 
 function VolunteerPortalContent() {
   const { session, user, profile, isLoading, isPendingApproval, signOut } = useAuth();
-  const [activeTab, setActiveTab] = useState<'services' | 'schedules' | 'visitors' | 'integration'>('services');
+  const [activeTab, setActiveTab] = useState<'services' | 'visitors'>('services');
 
   if (isLoading) {
     return (
@@ -298,7 +236,7 @@ function VolunteerPortalContent() {
           </div>
         </div>
 
-        {/* Abas Exclusivas do Voluntário */}
+        {/* Abas Exclusivas do Voluntário: Dados do Culto e Ficha de Visitantes */}
         <div className="mx-auto max-w-7xl mt-3 flex items-center gap-2 border-t border-slate-100 pt-2 overflow-x-auto">
           <button
             onClick={() => setActiveTab('services')}
@@ -313,18 +251,6 @@ function VolunteerPortalContent() {
           </button>
 
           <button
-            onClick={() => setActiveTab('schedules')}
-            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all shrink-0 ${
-              activeTab === 'schedules'
-                ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <CalendarDays className="h-4 w-4" />
-            <span>Minhas Escalas</span>
-          </button>
-
-          <button
             onClick={() => setActiveTab('visitors')}
             className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all shrink-0 ${
               activeTab === 'visitors'
@@ -335,27 +261,13 @@ function VolunteerPortalContent() {
             <ClipboardList className="h-4 w-4" />
             <span>Ficha do Visitante</span>
           </button>
-
-          <button
-            onClick={() => setActiveTab('integration')}
-            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all shrink-0 ${
-              activeTab === 'integration'
-                ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>Integração</span>
-          </button>
         </div>
       </header>
 
       {/* Área de Conteúdo */}
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
         {activeTab === 'services' && <ServicesView />}
-        {activeTab === 'schedules' && <SchedulesView />}
         {activeTab === 'visitors' && <VisitorsView />}
-        {activeTab === 'integration' && <IntegrationView />}
       </main>
 
       {/* Footer Restrito */}

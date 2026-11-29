@@ -55,14 +55,6 @@ export const ServicesView: React.FC = () => {
     return match ? match.id : profile.id;
   }, [profile, volunteers]);
 
-  // Datas em que o voluntário está escalado para servir
-  const volunteerScheduledDates = useMemo(() => {
-    if (!isVolunteer || !currentVolunteerId) return [];
-    return schedules
-      .filter((s) => s.volunteer_ids && s.volunteer_ids.includes(currentVolunteerId))
-      .map((s) => s.schedule_date);
-  }, [isVolunteer, currentVolunteerId, schedules]);
-
   // Filtros de visualização
   const [searchTerm, setSearchTerm] = useState('');
   const [viewGranularity, setViewGranularity] = useState<'month' | 'semester' | 'year'>('month');
@@ -140,7 +132,7 @@ export const ServicesView: React.FC = () => {
     setEditingServiceId(null);
     setServiceDate(new Date().toISOString().split('T')[0]);
     setPreacherName('');
-    setServingTeam(isTeamLeader && profile?.team ? profile.team : 'Time 1');
+    setServingTeam((isTeamLeader || isVolunteer) && profile?.team ? profile.team : 'Time 1');
     setMembersAttendance(0);
     setTotalVisitors(0);
     setDecisionsJesus(0);
@@ -332,9 +324,9 @@ export const ServicesView: React.FC = () => {
         (s.service_name && s.service_name.toLowerCase().includes(q)) ||
         (s.preacher_name && s.preacher_name.toLowerCase().includes(q));
 
-      // 2. Filtro por Time
+      // 2. Filtro por Time: Líder de Time e Voluntário têm acesso aos cultos do seu time
       let matchesTeam = true;
-      if (isTeamLeader && profile?.team) {
+      if ((isTeamLeader || isVolunteer) && profile?.team) {
         matchesTeam = s.serving_team === profile.team;
       } else if (selectedTeamFilter !== 'all') {
         matchesTeam = s.serving_team === selectedTeamFilter;
@@ -362,29 +354,17 @@ export const ServicesView: React.FC = () => {
         }
       }
 
-      // 4. REGRA FUNDAMENTAL PARA VOLUNTÁRIOS:
-      // O voluntário só poderá acessar informações e cultos referentes às datas em que estiver escalado para servir
-      if (isVolunteer) {
-        const isScheduledOnDate = volunteerScheduledDates.includes(s.service_date);
-        const servedInService = s.volunteers_served_ids && currentVolunteerId && s.volunteers_served_ids.includes(currentVolunteerId);
-        if (!isScheduledOnDate && !servedInService) {
-          return false;
-        }
-      }
-
       return matchesSearch && matchesTeam && matchesPeriod;
     });
   }, [
     services, 
     searchTerm, 
     isTeamLeader, 
+    isVolunteer,
     profile?.team, 
     selectedTeamFilter, 
     selectedPeriod, 
-    viewGranularity,
-    isVolunteer,
-    volunteerScheduledDates,
-    currentVolunteerId
+    viewGranularity
   ]);
 
   // Métricas agregadas do período filtrado
@@ -508,10 +488,10 @@ export const ServicesView: React.FC = () => {
             </div>
 
             {/* Filtro por Time */}
-            {isTeamLeader ? (
+            {(isTeamLeader || isVolunteer) && profile?.team ? (
               <div className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
                 <Layers className="h-3.5 w-3.5 text-amber-600" />
-                <span>{profile?.team}</span>
+                <span>{profile.team}</span>
               </div>
             ) : (
               <div className="flex items-center gap-1.5">
@@ -880,11 +860,11 @@ export const ServicesView: React.FC = () => {
                   <Layers className="h-4 w-4 text-blue-600" />
                   <span>Time Responsável por este Culto *</span>
                 </label>
-                {isTeamLeader ? (
+                {(isTeamLeader || isVolunteer) && profile?.team ? (
                   <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs font-bold text-amber-900 flex items-center justify-between">
-                    <span>⚡ Escala vinculada ao seu time: <strong>{profile?.team}</strong></span>
+                    <span>⚡ Culto vinculado ao seu time: <strong>{profile?.team}</strong></span>
                     <span className="text-[10px] bg-amber-200 text-amber-900 px-2.5 py-0.5 rounded-full font-black">
-                      Líder de Time
+                      {isTeamLeader ? 'Líder de Time' : 'Voluntário'}
                     </span>
                   </div>
                 ) : (

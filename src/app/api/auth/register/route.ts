@@ -25,16 +25,22 @@ export async function POST(req: NextRequest) {
 
     const trimmedName = fullName.trim();
     const cleanEmail = email?.trim().toLowerCase() || generateInternalEmail(trimmedName);
-    const chosenRole = role || 'volunteer';
+    const chosenRole = role || 'lider_time';
+
+    // Regra dos Últimos Ajustes: Somente Líder Base e Líder de Time são permitidos no cadastro
+    if (chosenRole !== 'lider_base' && chosenRole !== 'lider_time') {
+      return NextResponse.json({ 
+        error: 'Apenas cadastros de Líder Base e Líder de Time são permitidos. Voluntários são cadastrados diretamente pelo Líder Base na gestão de voluntários.' 
+      }, { status: 400 });
+    }
+
     const chosenTeam = chosenRole === 'lider_base' 
       ? 'Liderança Base' 
-      : chosenRole === 'lider_ministerio'
-      ? 'Geral'
       : (team || 'Time 1');
 
     // Regras de Aprovação:
     // 2.1. Líder Base: "Não precisa de aprovação de outro usuário. Senha padrão: hangout123." -> status: 'approved'
-    // 2.2, 2.3, 2.4. Líder de Time, Líder de Ministério e Voluntário: status 'pending' (aguardam aprovação no painel pelo Líder Base)
+    // 2.2. Líder de Time: status 'pending' (aguardam aprovação no painel pelo Líder Base)
     const isBaseLeaderApproved = chosenRole === 'lider_base';
     const status = isBaseLeaderApproved ? 'approved' : 'pending';
 

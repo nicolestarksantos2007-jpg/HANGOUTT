@@ -391,11 +391,15 @@ export async function createVolunteer(
   volunteer: Omit<Volunteer, 'id' | 'created_at' | 'ministries'>, 
   ministryIds?: string[]
 ): Promise<Volunteer | null> {
+  const chosenTeam = volunteer.team && volunteer.team !== 'Sem time' && volunteer.team.trim() !== '' 
+    ? volunteer.team.trim() 
+    : null;
+
   const payload: any = {
     full_name: volunteer.full_name.trim(),
     phone: volunteer.phone?.trim() || null,
     email: volunteer.email?.trim() || null,
-    team: volunteer.team || 'Time 1',
+    team: chosenTeam,
     ministry: volunteer.ministry || 'Hangout',
     ministries: volunteer.ministry ? [volunteer.ministry] : ['Hangout'],
     status: volunteer.status || 'active',
@@ -429,6 +433,12 @@ export async function updateVolunteer(id: string, updates: Partial<Volunteer>): 
     ...updates,
     updated_at: new Date().toISOString()
   };
+
+  if ('team' in updates) {
+    payload.team = updates.team && updates.team !== 'Sem time' && updates.team.trim() !== ''
+      ? updates.team.trim()
+      : null;
+  }
 
   const { data, error } = await supabase
     .from('volunteers')
